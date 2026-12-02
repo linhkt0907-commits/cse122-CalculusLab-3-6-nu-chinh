@@ -1,1 +1,1 @@
-# cse122-CalculusLab-3-6-nu-chinh
+# cse122-CalculusLab-36nuchinh
