@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chấm bài · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="grading">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giảng viên · Đánh giá</p>
+          <h1>Chấm bài nộp</h1>
+          <p>Chọn một bài nộp bên trái, nhập điểm và nhận xét ở khung bên phải.</p>
+        </div>
+        <span class="badge badge-warn" id="pendingBadge">Đang tải…</span>
+      </div>
+
+      <div class="split">
+        <!-- Danh sách bài nộp -->
+        <section class="card" style="padding:0;overflow:hidden">
+          <div class="card-head" style="padding:1rem 1.2rem 0">
+            <h3>Hàng đợi chấm bài</h3>
+          </div>
+          <div style="padding:0 1.2rem 1rem">
+            <div class="row mt-2" id="tabChips" role="tablist">
+              <button class="chip active" type="button" data-tab="pending" role="tab">Chờ chấm</button>
+              <button class="chip" type="button" data-tab="graded" role="tab">Đã chấm</button>
+              <button class="chip" type="button" data-tab="all" role="tab">Tất cả</button>
+            </div>
+            <div class="toolbar mt-2">
+              <div class="search-wrap" style="flex:1">
+                <input class="input" id="search" type="search" placeholder="Tìm sinh viên hoặc bài tập..." aria-label="Tìm bài nộp">
+              </div>
+              <select class="select" id="fAssignment" style="min-width:170px">
+                <option value="all">Mọi bài tập</option>
+              </select>
+            </div>
+          </div>
+          <div id="subList"></div>
+        </section>
+
+        <!-- Khung chấm -->
+        <aside id="detailCol">
+          <div class="card sticky" id="detailCard">
+            <div class="empty" style="padding:2rem 1rem">
+              <div class="empty-ic">📝</div>
+              <h3>Chưa chọn bài nào</h3>
+              <p>Bấm vào một bài nộp ở danh sách bên trái để bắt đầu chấm.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let subs = [], assignments = [], questions = [], students = [];
+    let tab = 'pending', selectedId = null;
+
+    App.ready(async () => {
+      try {
+        [subs, assignments, questions, students] = await Promise.all([
+          Api.list('submissions'), Api.list('assignments'), Api.list('questions'), Api.list('students')
+        ]);
+        document.querySelector('.search-wrap')?.insertAdjacentHTML('afterbegin', icon('search'));
+        const opts = [...new Set(subs.map((s) => s.assignmentTitle))];
+        document.getElementById('fAssignment').innerHTML += opts
+          .map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+        renderList();
+        renderBadge();
+      } catch (err) {
+        document.getElementById('subList').innerHTML = UI.error(err.message, 'retrySubs');
+        document.getElementById('retrySubs')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function renderBadge() {
+      const n = subs.filter((s) => s.status === 'pending').length;
+      document.getElementById('pendingBadge').textContent = n ? `${n} bài chờ chấm` : 'Đã chấm hết 🎉';
+      document.getElementById('pendingBadge').className = 'badge ' + (n ? 'badge-warn' : 'badge-ok');
+    }
+
+    function visibleSubs() {
+      const key = document.getElementById('search').value.trim().toLowerCase();
+      const a = document.getElementById('fAssignment').value;
+      return subs.filter((s) =>
+        (tab === 'all' || s.status === tab) &&
+        (a === 'all' || s.assignmentTitle === a) &&
+        (!key || s.studentName.toLowerCase().includes(key) || s.assignmentTitle.toLowerCase().includes(key)))
+        .sort((x, y) => (x.status === 'pending' ? -1 : 1) - (y.status === 'pending' ? -1 : 1));
+    }
+
+    function renderList() {
+      const list = visibleSubs();
+      const box = document.getElementById('subList');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không có bài nộp nào', tab === 'pending'
+          ? 'Tuyệt vời — bạn đã chấm hết bài đang chờ.'
+          : 'Thử đổi bộ lọc hoặc từ khóa tìm kiếm.');
+        return;
+      }
+      box.innerHTML = `<div class="list">${list.map((s) => `
+        <div class="list-item li-click ${s.id === selectedId ? 'sel' : ''}" data-sub="${s.id}" role="button" tabindex="0">
+          <div class="li-ic">${icon('user')}</div>
+          <div style="min-width:0;flex:1">
+            <h4>${esc(s.studentName)}</h4>
+            <p>${esc(s.assignmentTitle)} · ${fmtDate(s.submittedAt)}</p>
+            <div class="mt-1">${statusBadge('submission', s.status)}
+              ${s.status === 'graded' ? `<span class="badge badge-muted">${Number(s.score).toFixed(1)} điểm</span>` : ''}</div>
+          </div>
+        </div>`).join('')}</div>`;
+      box.querySelectorAll('[data-sub]').forEach((el) => {
+        const pick = () => { selectedId = Number(el.dataset.sub); renderList(); renderDetail(); };
+        el.addEventListener('click', pick);
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      });
+    }
+
+    function referenceQuestions(s) {
+      const a = assignments.find((x) => x.title === s.assignmentTitle);
+      if (!a || !a.questionIds?.length) return [];
+      return a.questionIds.map((qid) => questions.find((q) => q.id === qid)).filter(Boolean);
+    }
+
+    function renderDetail() {
+      const col = document.getElementById('detailCol');
+      const s = subs.find((x) => x.id === selectedId);
+      if (!s) return;
+      const st = students.find((x) => x.id === s.studentId);
+      const refs = referenceQuestions(s);
+      const graded = s.status === 'graded';
+
+      col.innerHTML = `<div class="card sticky">
+        <div class="card-head">
+          <h3 style="font-size:1rem">${esc(s.studentName)}</h3>
+          ${statusBadge('submission', s.status)}
+        </div>
+        <dl class="kv">
+          <dt>Mã số</dt><dd>${esc(st ? st.code : '—')}</dd>
+          <dt>Lớp</dt><dd>${esc(st ? st.className : '—')}</dd>
+          <dt>Bài tập</dt><dd>${esc(s.assignmentTitle)}</dd>
+          <dt>Nộp lúc</dt><dd>${fmtDate(s.submittedAt)}</dd>
+        </dl>
+        <div class="divider"></div>
+        <p class="small muted" style="margin-bottom:.4rem">Bài làm của sinh viên</p>
+        <div class="quote-box">${esc(s.answer || '(Không có nội dung)')}</div>
+
+        ${refs.length ? `<div class="divider"></div>
+          <p class="small muted" style="margin-bottom:.4rem">Câu hỏi trong đề &amp; đáp án tham khảo</p>
+          ${refs.map((q) => `<details class="mt-1">
+            <summary class="small" style="cursor:pointer">${esc(q.content)}</summary>
+            <div class="small muted mt-1">Đáp án: <strong>${esc(typeof q.answer === 'number' ? q.options[q.answer] : q.answer)}</strong><br>${esc(q.explanation)}</div>
+          </details>`).join('')}` : ''}
+
+        <div class="divider"></div>
+        <div class="field" id="fScore">
+          <label for="score">Điểm (0 – 10)</label>
+          <input class="input" id="score" type="number" min="0" max="10" step="0.1" value="${graded ? s.score : ''}" placeholder="VD: 8.5">
+          <span class="error-text">Điểm phải là số từ 0 đến 10.</span>
+          <div class="row mt-1" id="quickScore">
+            ${[5, 7, 8, 9, 10].map((v) => `<button class="chip chip-soft" type="button" data-score="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <label for="comment">Nhận xét</label>
+          <textarea class="textarea" id="comment" rows="3" placeholder="Nhận xét cho sinh viên...">${esc(s.comment || '')}</textarea>
+        </div>
+        <button class="btn btn-primary btn-block" type="button" id="gradeBtn">
+          ${graded ? 'Cập nhật điểm' : 'Chấm &amp; lưu điểm'}
+        </button>
+        ${graded ? '<button class="btn btn-ghost btn-block mt-1" type="button" id="undoBtn">Chuyển về chờ chấm</button>' : ''}
+      </div>`;
+
+      document.querySelectorAll('#quickScore [data-score]').forEach((b) =>
+        b.addEventListener('click', () => { document.getElementById('score').value = b.dataset.score; }));
+      document.getElementById('gradeBtn').addEventListener('click', saveGrade);
+      document.getElementById('undoBtn')?.addEventListener('click', undoGrade);
+    }
+
+    async function saveGrade() {
+      const s = subs.find((x) => x.id === selectedId);
+      const input = document.getElementById('score');
+      const val = Number(input.value);
+      const bad = input.value.trim() === '' || isNaN(val) || val < 0 || val > 10;
+      document.getElementById('fScore').classList.toggle('invalid', bad);
+      if (bad) return;
+
+      const btn = document.getElementById('gradeBtn');
+      btn.disabled = true;
+      try {
+        const updated = await Api.update('submissions', s.id, {
+          score: Math.round(val * 10) / 10,
+          comment: document.getElementById('comment').value.trim(),
+          status: 'graded'
+        });
+        Object.assign(s, updated);
+        toast(`Đã lưu điểm ${s.score} cho ${s.studentName}.`);
+        const nextPending = visibleSubs().find((x) => x.status === 'pending' && x.id !== s.id);
+        selectedId = nextPending ? nextPending.id : s.id;
+        renderBadge();
+        renderList();
+        renderDetail();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function undoGrade() {
+      const s = subs.find((x) => x.id === selectedId);
+      Confirm.ask('Chuyển bài này về trạng thái "Chờ chấm"?', async () => {
+        const updated = await Api.update('submissions', s.id, { status: 'pending', score: null });
+        Object.assign(s, updated);
+        renderBadge();
+        renderList();
+        renderDetail();
+        toast('Đã chuyển về chờ chấm.', 'warn');
+      }, { title: 'Hoàn tác chấm điểm', okText: 'Đồng ý' });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('#tabChips [data-tab]').forEach((b) => b.addEventListener('click', () => {
+        tab = b.dataset.tab;
+        document.querySelectorAll('#tabChips .chip').forEach((c) => c.classList.toggle('active', c === b));
+        renderList();
+      }));
+      document.getElementById('search').addEventListener('input', renderList);
+      document.getElementById('fAssignment').addEventListener('change', renderList);
+    });
+  </script>
+</body>
+</html>

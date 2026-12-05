@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bảng điều khiển · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/charts.js"></script>
+</head>
+<body data-page="admin-dashboard">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Quản trị viên</p>
+          <h1>Bảng điều khiển</h1>
+          <p>Tổng quan hệ thống, duyệt tài khoản và theo dõi hoạt động.</p>
+        </div>
+        <a class="btn btn-primary btn-sm" href="admin-users.html">Quản lý tài khoản</a>
+      </div>
+
+      <div class="grid grid-4" id="kpis">
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <div class="card-head">
+            <h3>Hoạt động 7 ngày qua</h3>
+            <div class="legend-row">
+              <span class="legend-dot" style="background:#4338ca"></span><span class="small">Bài học</span>
+              <span class="legend-dot" style="background:#0e7490"></span><span class="small">Bài nộp</span>
+            </div>
+          </div>
+          <div class="card-body"><canvas class="mini-chart" id="actChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Phân bố vai trò</h3></div>
+          <div class="card-body">
+            <canvas class="mini-chart" id="roleChart" style="height:220px"></canvas>
+            <div class="legend-row" style="justify-content:center" id="roleLegend"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <div class="card-head"><h3>Tài khoản chờ duyệt</h3><span class="badge badge-warn" id="pendingCount">0</span></div>
+          <div id="pendingBox"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Hoạt động gần đây</h3></div>
+          <div id="activityBox"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let users = [], courses = [];
+
+    App.ready(async () => {
+      try {
+        [users, courses] = await Promise.all([Api.list('users'), Api.list('courses')]);
+        renderKpis();
+        renderCharts();
+        renderPending();
+        renderActivities(Store.load().activities || []);
+      } catch (err) {
+        document.getElementById('pendingBox').innerHTML = UI.error(err.message, 'retryDash');
+        document.getElementById('retryDash')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function renderKpis() {
+      const pending = users.filter((u) => u.status === 'pending').length;
+      const activeCourses = courses.filter((c) => c.status === 'active').length;
+      const weekly = Store.load().weeklyActivity || { lessons: [], submissions: [] };
+      const totalActivity = [...weekly.lessons, ...weekly.submissions].reduce((a, b) => a + b, 0);
+
+      document.getElementById('kpis').innerHTML = `
+        <div class="card kpi"><div class="kpi-ic">${icon('users')}</div><div>
+          <div class="kpi-label">Người dùng</div><div class="kpi-value">${users.length}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic gold">${icon('clock')}</div><div>
+          <div class="kpi-label">Chờ duyệt</div><div class="kpi-value">${pending}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic teal">${icon('layers')}</div><div>
+          <div class="kpi-label">Khóa đang mở</div><div class="kpi-value">${activeCourses}/${courses.length}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic ok">${icon('chart')}</div><div>
+          <div class="kpi-label">Lượt hoạt động / tuần</div><div class="kpi-value">${totalActivity}</div></div></div>`;
+    }
+
+    function renderCharts() {
+      const weekly = Store.load().weeklyActivity || { labels: [], lessons: [], submissions: [] };
+      Chart.line(document.getElementById('actChart'), {
+        labels: weekly.labels,
+        series: [
+          { values: weekly.lessons, color: '#4338ca' },
+          { values: weekly.submissions, color: '#0e7490' }
+        ]
+      });
+
+      const counts = {
+        student: users.filter((u) => u.role === 'student').length,
+        teacher: users.filter((u) => u.role === 'teacher').length,
+        admin: users.filter((u) => u.role === 'admin').length
+      };
+      Chart.donut(document.getElementById('roleChart'), [
+        { value: counts.student, color: '#4338ca' },
+        { value: counts.teacher, color: '#0e7490' },
+        { value: counts.admin, color: '#b45309' }
+      ]);
+      document.getElementById('roleLegend').innerHTML = `
+        <span class="small"><span class="legend-dot" style="background:#4338ca"></span>Sinh viên ${counts.student}</span>
+        <span class="small"><span class="legend-dot" style="background:#0e7490"></span>Giảng viên ${counts.teacher}</span>
+        <span class="small"><span class="legend-dot" style="background:#b45309"></span>Quản trị ${counts.admin}</span>`;
+    }
+
+    function renderPending() {
+      const pending = users.filter((u) => u.status === 'pending');
+      document.getElementById('pendingCount').textContent = pending.length;
+      const box = document.getElementById('pendingBox');
+      if (!pending.length) {
+        box.innerHTML = UI.empty('Không có tài khoản chờ duyệt', 'Mọi yêu cầu đăng ký đã được xử lý.');
+        return;
+      }
+      box.innerHTML = `<div class="list">${pending.map((u) => `
+        <div class="list-item">
+          <div class="li-ic">${icon('user')}</div>
+          <div style="min-width:0;flex:1">
+            <h4>${esc(u.name)}</h4>
+            <p>${esc(u.email)} · ${ROLE_LABEL[u.role] || u.role}</p>
+          </div>
+          <div class="row" style="gap:.4rem;margin-left:auto">
+            <button class="btn btn-sm btn-primary" type="button" data-approve="${u.id}">Duyệt</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-reject="${u.id}">Từ chối</button>
+          </div>
+        </div>`).join('')}</div>`;
+
+      box.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.approve), 'active')));
+      box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.reject), 'rejected')));
+    }
+
+    async function setStatus(id, status) {
+      const u = users.find((x) => x.id === id);
+      await Api.update('users', id, { status });
+      u.status = status;
+      renderKpis();
+      renderPending();
+      toast(status === 'active' ? `Đã duyệt ${u.name}.` : `Đã từ chối ${u.name}.`, status === 'active' ? 'ok' : 'warn');
+    }
+
+    function renderActivities(list) {
+      document.getElementById('activityBox').innerHTML = `<div class="list">${list.map((a) => `
+        <div class="list-item">
+          <div class="li-ic">${icon(a.icon || 'spark')}</div>
+          <div style="min-width:0;flex:1"><h4 style="font-weight:600">${esc(a.text)}</h4></div>
+          <span class="li-time">${esc(a.time)}</span>
+        </div>`).join('')}</div>`;
+    }
+  </script>
+</body>
+</html>

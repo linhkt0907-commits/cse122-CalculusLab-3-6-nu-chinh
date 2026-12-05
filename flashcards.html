@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flashcard công thức · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="flashcards">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Điểm nhấn sáng tạo · Flashcard</p>
+          <h1>Thẻ công thức Giải tích</h1>
+          <p>Lật thẻ để xem đáp án và ví dụ. Đánh dấu “Đã thuộc” để theo dõi tiến bộ ôn tập.</p>
+        </div>
+        <div class="row">
+          <span class="badge badge-ok" id="knownBadge">Đã thuộc 0/0</span>
+        </div>
+      </div>
+
+      <div class="row" id="tagFilter" style="margin-bottom:.4rem"></div>
+
+      <div class="split" id="deckLayout" style="max-width:1000px">
+        <div>
+          <div class="deck">
+            <div class="flip-card" id="flipCard" tabindex="0" role="button" aria-label="Bấm để lật thẻ">
+              <div class="flip-inner">
+                <div class="flip-face">
+                  <span class="face-tag" id="frontTag">Đạo hàm</span>
+                  <div class="face-formula" id="frontText">—</div>
+                  <p class="muted small" style="margin:0">Bấm vào thẻ (hoặc phím Space) để xem đáp án</p>
+                </div>
+                <div class="flip-face back">
+                  <span class="face-tag">Đáp án &amp; ví dụ</span>
+                  <div class="face-formula" id="backText" style="color:var(--brand)">—</div>
+                  <p class="face-text" id="backExample"></p>
+                </div>
+              </div>
+            </div>
+            <p class="flip-hint" id="deckPos">Thẻ 1/10</p>
+          </div>
+
+          <div class="row" style="justify-content:center">
+            <button class="btn btn-sm" type="button" id="prevCard">← Trước</button>
+            <button class="btn btn-sm" type="button" id="flipBtn">Lật thẻ</button>
+            <button class="btn btn-sm" type="button" id="nextCard">Sau →</button>
+          </div>
+          <div class="row mt-2" style="justify-content:center">
+            <button class="btn btn-sm" type="button" id="reviewBtn">↻ Ôn lại sau</button>
+            <button class="btn btn-sm btn-primary" type="button" id="knownBtn">✓ Đã thuộc</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card card-pad">
+            <h3 style="margin-top:0">Tiến độ ôn tập</h3>
+            <div class="progress mt-1"><span id="knownBar" style="width:0%"></span></div>
+            <p class="small muted mt-1" id="knownText" style="margin:0">0/10 thẻ đã thuộc</p>
+            <button class="btn btn-sm btn-block mt-2" type="button" id="resetDeck">Đặt lại tiến độ</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Câu đố nhanh</h3><span class="badge badge-brand">1 câu</span></div>
+            <div class="card-body" id="quizBox"></div>
+          </div>
+
+          <div class="alert alert-info">
+            <span id="tipIcon"></span>
+            <div class="small">Mẹo: dùng phím <kbd>Space</kbd> để lật, <kbd>←</kbd> <kbd>→</kbd> để chuyển thẻ.</div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const KNOWN_KEY = 'cl.flash.known';
+    let cards = [];
+    let deck = [];
+    let pos = 0;
+    let flipped = false;
+    let tag = 'all';
+    let known = new Set(JSON.parse(localStorage.getItem(KNOWN_KEY) || '[]'));
+
+    App.ready(async () => {
+      document.getElementById('tipIcon').innerHTML = icon('spark');
+      try {
+        cards = await Api.list('flashcards');
+        buildTags();
+        applyFilter();
+        renderQuiz();
+      } catch (err) {
+        document.getElementById('deckLayout').innerHTML = UI.error(err.message, 'retryFlash');
+        document.getElementById('retryFlash')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function buildTags() {
+      const tags = ['all', ...new Set(cards.map((c) => c.tag))];
+      document.getElementById('tagFilter').innerHTML = tags.map((t) =>
+        `<button class="chip ${t === tag ? 'active' : ''}" type="button" data-tag="${esc(t)}">
+          ${t === 'all' ? 'Tất cả' : esc(t)}</button>`).join('');
+      document.querySelectorAll('[data-tag]').forEach((b) => b.addEventListener('click', () => {
+        tag = b.dataset.tag; pos = 0; flipped = false;
+        buildTags(); applyFilter();
+      }));
+    }
+
+    function applyFilter() {
+      deck = tag === 'all' ? cards : cards.filter((c) => c.tag === tag);
+      if (pos >= deck.length) pos = 0;
+      renderCard();
+    }
+
+    function renderCard() {
+      const c = deck[pos];
+      const card = document.getElementById('flipCard');
+      card.classList.toggle('flipped', flipped);
+      if (!c) {
+        document.getElementById('frontText').textContent = '—';
+        return;
+      }
+      document.getElementById('frontTag').textContent = c.tag;
+      document.getElementById('frontText').textContent = c.front;
+      document.getElementById('backText').textContent = c.back;
+      document.getElementById('backExample').textContent = c.example;
+      document.getElementById('deckPos').textContent = `Thẻ ${pos + 1}/${deck.length}`;
+
+      const knownCount = cards.filter((x) => known.has(x.id)).length;
+      document.getElementById('knownBadge').textContent = `Đã thuộc ${knownCount}/${cards.length}`;
+      document.getElementById('knownBar').style.width = `${(knownCount / cards.length) * 100}%`;
+      document.getElementById('knownText').textContent = `${knownCount}/${cards.length} thẻ đã thuộc`;
+      document.getElementById('knownBtn').classList.toggle('btn-primary', !known.has(c.id));
+      document.getElementById('knownBtn').innerHTML = known.has(c.id) ? '✓ Đã thuộc' : '✓ Đánh dấu đã thuộc';
+    }
+
+    function flip() {
+      flipped = !flipped;
+      document.getElementById('flipCard').classList.toggle('flipped', flipped);
+    }
+
+    function move(step) {
+      if (!deck.length) return;
+      pos = (pos + step + deck.length) % deck.length;
+      flipped = false;
+      renderCard();
+    }
+
+    function markKnown(flag) {
+      const c = deck[pos];
+      if (!c) return;
+      if (flag) { known.add(c.id); toast('Đã đánh dấu thuộc. Tiếp tục phát huy!'); }
+      else { known.delete(c.id); toast('Đã chuyển sang danh sách ôn lại.', 'warn'); }
+      localStorage.setItem(KNOWN_KEY, JSON.stringify([...known]));
+      renderCard();
+    }
+
+    function renderQuiz() {
+      // chọn ngẫu nhiên 1 câu trắc nghiệm trong ngân hàng
+      const pool = [
+        { q: 'Đạo hàm của cos x là:', options: ['sin x', '−sin x', 'tan x', '−cos x'], answer: 1, why: '(cos x)′ = −sin x.' },
+        { q: '∫ eˣ dx bằng:', options: ['eˣ + C', 'x·eˣ + C', 'eˣ/x + C', 'ln x + C'], answer: 0, why: 'Nguyên hàm của eˣ là eˣ.' },
+        { q: 'Chuỗi Σ 1/n phân kỳ hay hội tụ?', options: ['Hội tụ', 'Phân kỳ', 'Bằng 0', 'Bằng 1'], answer: 1, why: 'Chuỗi điều hoà p = 1 nên phân kỳ.' }
+      ];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const box = document.getElementById('quizBox');
+      box.innerHTML = `
+        <p style="font-weight:600;color:var(--ink)">${esc(pick.q)}</p>
+        <div class="option-list" id="quizOptions">
+          ${pick.options.map((op, i) => `<button class="option" type="button" data-qopt="${i}">
+            <span class="opt-key">${'ABCD'[i]}</span><span>${esc(op)}</span></button>`).join('')}
+        </div>
+        <div id="quizFeedback" class="mt-2"></div>`;
+      box.querySelectorAll('[data-qopt]').forEach((b) => b.addEventListener('click', () => {
+        if (b.disabled) return;
+        const i = Number(b.dataset.qopt);
+        box.querySelectorAll('[data-qopt]').forEach((x, j) => {
+          x.disabled = true;
+          if (j === pick.answer) x.classList.add('correct');
+          else if (j === i) x.classList.add('wrong');
+        });
+        document.getElementById('quizFeedback').innerHTML = i === pick.answer
+          ? `<div class="alert alert-ok small">${icon('check')}<div>Chính xác! ${esc(pick.why)}</div></div>`
+          : `<div class="alert alert-danger small">${icon('alert')}<div>Chưa đúng. ${esc(pick.why)}</div></div>`;
+      }));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('flipCard').addEventListener('click', flip);
+      document.getElementById('flipBtn').addEventListener('click', flip);
+      document.getElementById('prevCard').addEventListener('click', () => move(-1));
+      document.getElementById('nextCard').addEventListener('click', () => move(1));
+      document.getElementById('knownBtn').addEventListener('click', () => markKnown(true));
+      document.getElementById('reviewBtn').addEventListener('click', () => { markKnown(false); move(1); });
+      document.getElementById('resetDeck').addEventListener('click', () => {
+        known = new Set(); localStorage.setItem(KNOWN_KEY, '[]'); renderCard(); toast('Đã đặt lại tiến độ ôn tập.');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.key === ' ') { e.preventDefault(); flip(); }
+        if (e.key === 'ArrowRight') move(1);
+        if (e.key === 'ArrowLeft') move(-1);
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Không có quyền · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="403">
+  <main style="min-height:100vh;display:grid;place-items:center;padding:1.5rem">
+    <div class="card card-pad" style="max-width:520px;width:100%;text-align:center">
+      <p class="eyebrow">Lỗi 403</p>
+      <h1 style="font-size:2rem;margin-bottom:.4rem">Bạn không có quyền truy cập</h1>
+      <p class="muted">Trang này dành cho một vai trò khác. Hãy đăng nhập bằng tài khoản phù hợp,
+        hoặc quay về khu vực của bạn.</p>
+      <div class="formula" style="margin:1.2rem 0">403 : quyền truy cập không hợp lệ</div>
+      <div class="stack">
+        <a class="btn btn-primary btn-block" href="login.html" id="switchAccount">Đổi tài khoản</a>
+        <a class="btn btn-block" href="index.html">Về trang chủ</a>
+      </div>
+      <p class="small muted mt-3" id="whoami"></p>
+    </div>
+  </main>
+
+  <script>
+    const u = Auth.user();
+    if (u) {
+      document.getElementById('whoami').innerHTML =
+        `Bạn đang đăng nhập với vai trò <strong>${ROLE_LABEL[u.role]}</strong> (${esc(u.name)}).`;
+      document.getElementById('switchAccount').addEventListener('click', () => {
+        Auth.logout();
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bảng điểm &amp; tiến độ · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/charts.js"></script>
+</head>
+<body data-page="my-progress">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Theo dõi tiến độ</p>
+          <h1>Bảng điểm của tôi</h1>
+          <p>Điểm số, lịch sử nộp bài và mức hoàn thành học liệu theo chương.</p>
+        </div>
+        <a class="btn btn-sm" href="practice.html">Luyện tập thêm →</a>
+      </div>
+
+      <div class="grid grid-4" id="kpis">
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <div class="card-head"><h3>Điểm theo thời gian</h3><span class="badge badge-muted">thang 10</span></div>
+          <div class="card-body"><canvas class="mini-chart" id="scoreChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Điểm từng bài</h3><span class="badge badge-muted">đã chấm</span></div>
+          <div class="card-body"><canvas class="mini-chart" id="barChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <div class="card-head"><h3>Lịch sử nộp bài</h3></div>
+          <div id="historyBox"></div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Tiến độ theo chương</h3></div>
+            <div class="card-body" id="chapterBox"></div>
+          </div>
+          <div class="card card-pad">
+            <div class="row-between"><div>
+              <h3 style="margin:0">Gợi ý cho bạn</h3>
+              <p class="small muted" style="margin:.2rem 0 0">Dựa trên điểm số hiện tại</p>
+            </div><span class="feature-ic" style="width:38px;height:38px" id="adviceIcon"></span></div>
+            <div id="advice" class="mt-2"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    App.ready(async () => {
+      const user = Auth.user();
+      document.getElementById('adviceIcon').innerHTML = icon('spark');
+      try {
+        const [subs, lessons, chapters, courses] = await Promise.all([
+          Api.list('submissions'), Api.list('lessons'), Api.list('chapters'), Api.list('courses')
+        ]);
+        const mine = subs.filter((s) => s.studentId === user.id)
+          .sort((a, b) => toDate(a.submittedAt) - toDate(b.submittedAt));
+        const graded = mine.filter((s) => s.score !== null && s.score !== undefined);
+
+        /* --- KPI --- */
+        const avg = graded.length ? graded.reduce((s, x) => s + x.score, 0) / graded.length : 0;
+        const courseLessons = lessons.filter((l) => l.courseId === 1);
+        const doneCount = courseLessons.filter((l) => localStorage.getItem(`cl.done.${l.id}`) === '1').length;
+        const prog = Math.round((doneCount / courseLessons.length) * 100);
+        const best = graded.length ? Math.max(...graded.map((g) => g.score)) : 0;
+
+        document.getElementById('kpis').innerHTML = `
+          <div class="card kpi"><div class="kpi-ic">${icon('chart')}</div>
+            <div><div class="kpi-label">Điểm trung bình</div>
+            <div class="kpi-value">${avg.toFixed(1)}<span class="small muted">/10</span></div>
+            <div class="kpi-sub">${graded.length} bài đã chấm</div></div></div>
+          <div class="card kpi"><div class="kpi-ic ok">${icon('clip')}</div>
+            <div><div class="kpi-label">Bài đã nộp</div>
+            <div class="kpi-value">${mine.length}</div>
+            <div class="kpi-sub">${mine.filter((s) => s.status === 'pending').length} bài chờ chấm</div></div></div>
+          <div class="card kpi"><div class="kpi-ic teal">${icon('book')}</div>
+            <div><div class="kpi-label">Hoàn thành bài giảng</div>
+            <div class="kpi-value">${prog}%</div>
+            <div class="kpi-sub">${doneCount}/${courseLessons.length} bài</div></div></div>
+          <div class="card kpi"><div class="kpi-ic gold">${icon('spark')}</div>
+            <div><div class="kpi-label">Điểm cao nhất</div>
+            <div class="kpi-value">${best.toFixed(1)}</div>
+            <div class="kpi-sub">Xếp loại: ${avg >= 8 ? 'Giỏi' : avg >= 6.5 ? 'Khá' : avg >= 5 ? 'Trung bình' : 'Cần cố gắng'}</div></div></div>`;
+
+        /* --- Biểu đồ đường --- */
+        const lineData = graded.slice(-6);
+        if (lineData.length) {
+          Chart.line(document.getElementById('scoreChart'), {
+            labels: lineData.map((s) => {
+              const d = toDate(s.submittedAt);
+              return Number.isNaN(d.getTime()) ? s.submittedAt.slice(0, 10) : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+            }),
+            series: [{ name: 'Điểm', values: lineData.map((s) => s.score), color: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() }],
+            yMax: 10
+          });
+        } else {
+          document.getElementById('scoreChart').parentElement.innerHTML = UI.empty('Chưa có điểm', 'Hoàn thành bài tập để xem biểu đồ.');
+        }
+
+        /* --- Biểu đồ cột --- */
+        if (lineData.length) {
+          Chart.bar(document.getElementById('barChart'), {
+            labels: lineData.map((s) => s.assignmentTitle.split(' ').slice(0, 2).join(' ')),
+            values: lineData.map((s) => Math.round(s.score * 10) / 10),
+            suffix: '',
+            showValues: true
+          });
+        } else {
+          document.getElementById('barChart').parentElement.innerHTML = UI.empty('Chưa có dữ liệu', 'Cần ít nhất 1 bài đã chấm.');
+        }
+
+        /* --- Lịch sử --- */
+        const hist = document.getElementById('historyBox');
+        hist.innerHTML = mine.length ? `
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Bài</th><th>Nộp lúc</th><th class="num">Điểm</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+              ${mine.slice().reverse().map((s) => `<tr>
+                <td>${esc(s.assignmentTitle)}</td>
+                <td class="small muted">${esc(s.submittedAt)}</td>
+                <td class="num">${s.score === null ? '—' : s.score.toFixed(1)}</td>
+                <td>${statusBadge('submission', s.status)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table></div>` : UI.empty('Chưa nộp bài nào', 'Bài tập đã nộp sẽ được ghi lại ở đây.');
+
+        /* --- Tiến độ chương --- */
+        const chs = chapters.filter((c) => c.courseId === 1);
+        document.getElementById('chapterBox').innerHTML = chs.map((ch) => {
+          const ls = lessons.filter((l) => l.chapterId === ch.id);
+          const done = ls.filter((l) => localStorage.getItem(`cl.done.${l.id}`) === '1').length;
+          const pct = Math.round((done / (ls.length || 1)) * 100);
+          return `<div style="margin-bottom:.9rem">
+            <div class="row-between small"><span style="font-weight:600">${esc(ch.title)}</span><span class="muted">${done}/${ls.length}</span></div>
+            <div class="progress thin mt-1 ${pct === 100 ? 'ok' : ''}"><span style="width:${pct}%"></span></div>
+          </div>`;
+        }).join('');
+
+        /* --- Gợi ý --- */
+        const weakTopic = graded.length && graded.some((g) => g.score < 6);
+        document.getElementById('advice').innerHTML = weakTopic
+          ? `<div class="alert alert-warn">${icon('alert')}<div>Có bài dưới 6 điểm. Nên ôn lại phần <strong>Tích phân</strong> và làm lại bài luyện tập.</div></div>
+             <a class="btn btn-sm btn-primary mt-2" href="practice.html">Luyện lại ngay</a>`
+          : `<div class="alert alert-ok">${icon('check')}<div>Kết quả ổn định. Hãy thử <strong>đề kiểm tra giữa kỳ</strong> để đo tiến bộ.</div></div>
+             <a class="btn btn-sm btn-primary mt-2" href="exam-taking.html">Làm đề kiểm tra</a>`;
+      } catch (err) {
+        document.getElementById('kpis').innerHTML = `<div style="grid-column:1/-1">${UI.error(err.message, 'retryProgress')}</div>`;
+        document.getElementById('retryProgress')?.addEventListener('click', () => location.reload());
+      }
+    });
+  </script>
+</body>
+</html>

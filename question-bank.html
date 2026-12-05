@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ngân hàng câu hỏi · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="question-bank">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giảng viên · Nội dung</p>
+          <h1>Ngân hàng câu hỏi</h1>
+          <p>Soạn câu hỏi trắc nghiệm và tự luận, phân loại theo chủ đề và độ khó.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" id="createBtn">+ Thêm câu hỏi</button>
+      </div>
+
+      <div class="grid grid-3" id="statCards">
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-head">
+          <h3>Câu hỏi</h3>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <input class="input" id="search" type="search" placeholder="Tìm nội dung câu hỏi..." aria-label="Tìm câu hỏi">
+            </div>
+            <select class="select" id="fTopic" style="min-width:130px"><option value="all">Mọi chủ đề</option></select>
+            <select class="select" id="fDifficulty" style="min-width:130px">
+              <option value="all">Mọi độ khó</option>
+              <option value="de">Dễ</option>
+              <option value="trung_binh">Trung bình</option>
+              <option value="kho">Khó</option>
+            </select>
+            <select class="select" id="fType" style="min-width:140px">
+              <option value="all">Mọi loại</option>
+              <option value="trac_nghiem">Trắc nghiệm</option>
+              <option value="tu_luan">Tự luận</option>
+            </select>
+          </div>
+        </div>
+        <div class="card-body" id="qList" style="padding-top:.4rem"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal thêm/sửa câu hỏi -->
+  <div class="modal-backdrop" id="formModal" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:640px">
+      <div class="modal-head"><h3 id="modalTitle">Thêm câu hỏi</h3>
+        <button class="icon-btn" type="button" data-close="formModal" aria-label="Đóng">✕</button></div>
+      <div class="modal-body">
+        <div class="field" id="fContent">
+          <label for="qContent">Nội dung câu hỏi</label>
+          <textarea class="textarea" id="qContent" rows="3" placeholder="VD: Tính đạo hàm của f(x) = sin(2x)"></textarea>
+          <span class="error-text">Nội dung tối thiểu 10 ký tự.</span>
+        </div>
+        <div class="grid grid-3" style="gap:.8rem">
+          <div class="field">
+            <label for="qTopic">Chủ đề</label>
+            <select class="select" id="qTopic">
+              <option>Giới hạn</option><option>Đạo hàm</option><option>Tích phân</option><option>Chuỗi số</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qType">Loại</label>
+            <select class="select" id="qType">
+              <option value="trac_nghiem">Trắc nghiệm</option>
+              <option value="tu_luan">Tự luận</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qDifficulty">Độ khó</label>
+            <select class="select" id="qDifficulty">
+              <option value="de">Dễ</option><option value="trung_binh" selected>Trung bình</option><option value="kho">Khó</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tnFields">
+          <div class="field" id="fOptions">
+            <label>Bốn phương án</label>
+          </div>
+          <div class="row" style="gap:.5rem">
+            <input class="input" id="opt0" placeholder="A." style="flex:1;min-width:120px">
+            <input class="input" id="opt1" placeholder="B." style="flex:1;min-width:120px">
+          </div>
+          <div class="row mt-1" style="gap:.5rem">
+            <input class="input" id="opt2" placeholder="C." style="flex:1;min-width:120px">
+            <input class="input" id="opt3" placeholder="D." style="flex:1;min-width:120px">
+          </div>
+          <span class="error-text" id="optError" style="display:none">Cần nhập đủ 4 phương án.</span>
+          <div class="field mt-2" style="margin-bottom:0">
+            <label for="qAnswer">Đáp án đúng</label>
+            <select class="select" id="qAnswer">
+              <option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tlFields" style="display:none">
+          <div class="field" id="fFreeAnswer" style="margin-bottom:0">
+            <label for="qFreeAnswer">Đáp án / hướng dẫn chấm</label>
+            <input class="input" id="qFreeAnswer" placeholder="VD: e^x(x - 1) + C">
+            <span class="error-text">Nhập đáp án tham khảo.</span>
+          </div>
+        </div>
+
+        <div class="field mt-2" style="margin-bottom:0">
+          <label for="qExplain">Giải thích (hiện cho sinh viên sau khi làm)</label>
+          <textarea class="textarea" id="qExplain" rows="2" placeholder="Giải thích ngắn gọn..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="formModal">Hủy</button>
+        <button class="btn btn-primary" type="button" id="modalSave">Lưu câu hỏi</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    let questions = [];
+    let editingId = null;
+
+    App.ready(async () => {
+      try {
+        questions = await Api.list('questions');
+        document.querySelector('.search-wrap')?.insertAdjacentHTML('afterbegin', icon('search'));
+        document.getElementById('fTopic').innerHTML += [...new Set(questions.map((q) => q.topic))]
+          .map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+        renderStats();
+        renderList();
+        checkUrl();
+      } catch (err) {
+        document.getElementById('qList').innerHTML = UI.error(err.message, 'retryQ');
+        document.getElementById('retryQ')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    // Cho phép mở nhanh bằng ?edit=<id>
+    function checkUrl() {
+      const id = Number(new URLSearchParams(location.search).get('edit'));
+      if (id && questions.some((q) => q.id === id)) openEdit(id);
+    }
+
+    function renderStats() {
+      const count = (d) => questions.filter((q) => q.difficulty === d).length;
+      document.getElementById('statCards').innerHTML = `
+        <div class="card kpi"><div class="kpi-ic">${icon('file')}</div><div>
+          <div class="kpi-label">Tổng câu hỏi</div><div class="kpi-value">${questions.length}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic ok">${icon('check')}</div><div>
+          <div class="kpi-label">Dễ / Trung bình</div><div class="kpi-value">${count('de')} / ${count('trung_binh')}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic" style="background:rgba(185,28,28,.12);color:var(--danger)">${icon('alert')}</div><div>
+          <div class="kpi-label">Câu khó</div><div class="kpi-value">${count('kho')}</div></div></div>`;
+    }
+
+    function renderList() {
+      const key = document.getElementById('search').value.trim().toLowerCase();
+      const topic = document.getElementById('fTopic').value;
+      const dif = document.getElementById('fDifficulty').value;
+      const type = document.getElementById('fType').value;
+      const list = questions.filter((q) =>
+        (topic === 'all' || q.topic === topic) &&
+        (dif === 'all' || q.difficulty === dif) &&
+        (type === 'all' || q.type === type) &&
+        (!key || q.content.toLowerCase().includes(key)));
+
+      const box = document.getElementById('qList');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không có câu hỏi phù hợp', 'Thử bỏ bộ lọc hoặc soạn câu hỏi mới.',
+          '<button class="btn btn-sm mt-2" type="button" id="emptyCreate">+ Thêm câu hỏi</button>');
+        document.getElementById('emptyCreate')?.addEventListener('click', openCreate);
+        return;
+      }
+
+      box.innerHTML = `<div class="grid grid-2">${list.map((q) => `
+        <div class="card" style="padding:1rem 1.1rem;box-shadow:none;border:1px solid var(--line)">
+          <div class="row" style="justify-content:space-between">
+            <span class="chip chip-soft">${esc(q.topic)}</span>
+            ${statusBadge('difficulty', q.difficulty)}
+          </div>
+          <p style="font-weight:600;margin:.6rem 0 .5rem">${esc(q.content)}</p>
+          ${q.type === 'trac_nghiem'
+            ? `<ul class="small" style="margin:0 0 .5rem;padding-left:1.1rem;color:var(--muted)">
+                ${q.options.map((o, i) => `<li style="${i === q.answer ? 'color:var(--ok);font-weight:700' : ''}">${LETTERS[i]}. ${esc(o)}${i === q.answer ? ' ✓' : ''}</li>`).join('')}
+              </ul>`
+            : `<p class="small muted" style="margin:0 0 .5rem">Tự luận · Đáp án: <strong>${esc(q.answer)}</strong></p>`}
+          <p class="small muted" style="margin:0 0 .8rem">${esc(q.explanation || '')}</p>
+          <div class="row" style="justify-content:flex-end">
+            <button class="btn btn-sm btn-ghost" type="button" data-edit="${q.id}">${icon('edit')} Sửa</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-del="${q.id}">${icon('trash')} Xóa</button>
+          </div>
+        </div>`).join('')}</div>`;
+
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeQuestion(Number(b.dataset.del))));
+    }
+
+    function syncTypeFields() {
+      const tn = document.getElementById('qType').value === 'trac_nghiem';
+      document.getElementById('tnFields').style.display = tn ? '' : 'none';
+      document.getElementById('tlFields').style.display = tn ? 'none' : '';
+    }
+
+    function openCreate() {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = 'Thêm câu hỏi';
+      ['qContent', 'qExplain', 'opt0', 'opt1', 'opt2', 'opt3', 'qFreeAnswer'].forEach((id) => {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('qTopic').selectedIndex = 0;
+      document.getElementById('qType').value = 'trac_nghiem';
+      document.getElementById('qDifficulty').value = 'trung_binh';
+      document.getElementById('qAnswer').value = '0';
+      ['fContent', 'fOptions', 'fFreeAnswer'].forEach((id) => document.getElementById(id).classList.remove('invalid'));
+      document.getElementById('optError').style.display = 'none';
+      syncTypeFields();
+      Modal.open('formModal');
+    }
+
+    function openEdit(id) {
+      const q = questions.find((x) => x.id === id);
+      editingId = id;
+      document.getElementById('modalTitle').textContent = 'Sửa câu hỏi';
+      document.getElementById('qContent').value = q.content;
+      document.getElementById('qTopic').value = q.topic;
+      document.getElementById('qType').value = q.type;
+      document.getElementById('qDifficulty').value = q.difficulty;
+      document.getElementById('qExplain').value = q.explanation || '';
+      if (q.type === 'trac_nghiem') {
+        q.options.forEach((o, i) => { document.getElementById('opt' + i).value = o; });
+        document.getElementById('qAnswer').value = String(q.answer);
+      } else {
+        document.getElementById('qFreeAnswer').value = q.answer;
+      }
+      ['fContent', 'fOptions', 'fFreeAnswer'].forEach((e) => document.getElementById(e)?.classList.remove('invalid'));
+      document.getElementById('optError').style.display = 'none';
+      syncTypeFields();
+      Modal.open('formModal');
+    }
+
+    async function saveQuestion() {
+      const content = document.getElementById('qContent').value.trim();
+      const type = document.getElementById('qType').value;
+      const explanation = document.getElementById('qExplain').value.trim();
+      const badContent = content.length < 10;
+      document.getElementById('fContent').classList.toggle('invalid', badContent);
+      if (badContent) return;
+
+      const payload = {
+        topic: document.getElementById('qTopic').value,
+        type,
+        difficulty: document.getElementById('qDifficulty').value,
+        content,
+        explanation
+      };
+
+      if (type === 'trac_nghiem') {
+        const opts = [0, 1, 2, 3].map((i) => document.getElementById('opt' + i).value.trim());
+        const badOpts = opts.some((o) => !o);
+        document.getElementById('fOptions').classList.toggle('invalid', badOpts);
+        document.getElementById('optError').style.display = badOpts ? '' : 'none';
+        if (badOpts) return;
+        payload.options = opts;
+        payload.answer = Number(document.getElementById('qAnswer').value);
+      } else {
+        const ans = document.getElementById('qFreeAnswer').value.trim();
+        document.getElementById('fFreeAnswer').classList.toggle('invalid', !ans);
+        if (!ans) return;
+        payload.options = [];
+        payload.answer = ans;
+      }
+
+      const btn = document.getElementById('modalSave');
+      btn.disabled = true;
+      try {
+        if (editingId) {
+          const updated = await Api.update('questions', editingId, payload);
+          questions[questions.findIndex((q) => q.id === editingId)] = updated;
+          toast('Đã cập nhật câu hỏi.');
+        } else {
+          const created = await Api.add('questions', payload);
+          questions.unshift(created);
+          toast('Đã thêm câu hỏi mới.');
+        }
+        Modal.close('formModal');
+        renderStats();
+        renderList();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function removeQuestion(id) {
+      const q = questions.find((x) => x.id === id);
+      Confirm.ask(`Xóa câu hỏi "${q.content.slice(0, 50)}…"?`, async () => {
+        await Api.remove('questions', id);
+        questions = questions.filter((x) => x.id !== id);
+        renderStats();
+        renderList();
+        toast('Đã xóa câu hỏi.', 'warn');
+      }, { title: 'Xóa câu hỏi', okText: 'Xóa', danger: true });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('createBtn').addEventListener('click', openCreate);
+      document.getElementById('modalSave').addEventListener('click', saveQuestion);
+      document.getElementById('qType').addEventListener('change', syncTypeFields);
+      ['search', 'fTopic', 'fDifficulty', 'fType'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderList);
+        document.getElementById(id).addEventListener('change', renderList);
+      });
+    });
+  </script>
+</body>
+</html>

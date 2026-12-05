@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khóa học · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="courses">
+  <div id="topbar"></div>
+
+  <main class="page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giáo trình số</p>
+          <h1>Khóa học</h1>
+          <p>Chọn khóa phù hợp, xem đề cương (syllabus) và đăng ký tham gia.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input class="input" id="searchInput" type="search" placeholder="Tìm theo tên hoặc mã khóa..." aria-label="Tìm khóa học">
+          </div>
+          <div class="row" id="statusFilter">
+            <button class="chip active" data-filter="all" type="button">Tất cả</button>
+            <button class="chip" data-filter="active" type="button">Đang mở</button>
+            <button class="chip" data-filter="archived" type="button">Lưu trữ</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="courseList" class="grid grid-auto">
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+      </div>
+      <p class="small muted mt-2" id="countLine"></p>
+    </div>
+  </main>
+
+  <!-- Modal đề cương -->
+  <div class="modal-backdrop" id="syllabusModal" role="dialog" aria-modal="true" aria-labelledby="syllabusTitle">
+    <div class="modal wide">
+      <div class="modal-head">
+        <h3 id="syllabusTitle">Đề cương khóa học</h3>
+        <button class="icon-btn" type="button" data-close="syllabusModal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="syllabusBody"></div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="syllabusModal">Đóng</button>
+        <button class="btn btn-primary" type="button" id="enrollBtn">Đăng ký khóa học</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script>
+    let courses = [];
+    let chapters = [];
+    let lessons = [];
+    let filter = 'all';
+    let keyword = '';
+    let selectedCourse = null;
+
+    App.ready(async () => {
+      const box = document.getElementById('courseList');
+      document.querySelector('.search-wrap')?.insertAdjacentHTML('afterbegin', icon('search'));
+      try {
+        [courses, chapters, lessons] = await Promise.all([
+          Api.list('courses'), Api.list('chapters'), Api.list('lessons')
+        ]);
+        render();
+      } catch (err) {
+        box.innerHTML = UI.error(err.message, 'retryCourses');
+        document.getElementById('retryCourses')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function render() {
+      const box = document.getElementById('courseList');
+      const list = courses.filter((c) => {
+        const okStatus = filter === 'all' || c.status === filter;
+        const okKey = !keyword || (c.title + c.code + c.description).toLowerCase().includes(keyword);
+        return okStatus && okKey;
+      });
+
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không tìm thấy khóa học',
+          'Thử từ khóa khác hoặc bỏ bộ lọc trạng thái.',
+          '<button class="btn btn-sm mt-2" type="button" onclick="resetFilter()">Xóa bộ lọc</button>');
+        document.getElementById('countLine').textContent = '';
+        return;
+      }
+
+      box.innerHTML = list.map((c) => {
+        const lessonCount = lessons.filter((l) => l.courseId === c.id).length;
+        const chapterCount = chapters.filter((ch) => ch.courseId === c.id).length;
+        return `
+        <article class="card card-hover" style="display:flex;flex-direction:column">
+          <div class="card-body" style="flex:1">
+            <div class="row-between">
+              <span class="brand-mark" style="font-size:1.3rem">${esc(c.icon)}</span>
+              ${statusBadge('course', c.status)}
+            </div>
+            <h3 class="mt-2" style="margin-bottom:.15rem">${esc(c.title)}</h3>
+            <p class="small muted" style="margin:0 0 .6rem">${esc(c.code)} · ${esc(c.semester)}</p>
+            <p class="small" style="color:var(--ink-2)">${esc(c.description)}</p>
+            <div class="row small muted" style="gap:1rem">
+              <span>${icon('layers')} ${chapterCount} chương</span>
+              <span>${icon('book')} ${lessonCount} bài giảng</span>
+            </div>
+          </div>
+          <div class="card-foot row" style="justify-content:space-between">
+            <button class="btn btn-sm" type="button" data-syllabus="${c.id}">Xem đề cương</button>
+            <button class="btn btn-sm ${c.status === 'archived' ? '' : 'btn-primary'}" type="button"
+              data-enroll="${c.id}" ${c.status === 'archived' ? 'disabled' : ''}>
+              ${c.status === 'archived' ? 'Đã lưu trữ' : 'Đăng ký'}
+            </button>
+          </div>
+        </article>`;
+      }).join('');
+
+      document.getElementById('countLine').textContent = `Hiển thị ${list.length}/${courses.length} khóa học.`;
+
+      box.querySelectorAll('[data-syllabus]').forEach((b) => b.addEventListener('click', () => openSyllabus(Number(b.dataset.syllabus))));
+      box.querySelectorAll('[data-enroll]').forEach((b) => b.addEventListener('click', () => enroll(Number(b.dataset.enroll))));
+    }
+
+    function resetFilter() {
+      filter = 'all';
+      keyword = '';
+      document.getElementById('searchInput').value = '';
+      document.querySelectorAll('#statusFilter .chip').forEach((c) => c.classList.toggle('active', c.dataset.filter === 'all'));
+      render();
+    }
+
+    function openSyllabus(id) {
+      const c = courses.find((x) => x.id === id);
+      selectedCourse = c;
+      const chs = chapters.filter((ch) => ch.courseId === id).sort((a, b) => a.order - b.order);
+      const body = document.getElementById('syllabusBody');
+
+      body.innerHTML = `
+        <div class="row-between" style="margin-bottom:1rem">
+          <div>
+            <h2 style="margin:0">${esc(c.title)}</h2>
+            <p class="small muted" style="margin:0">${esc(c.code)} · ${esc(c.semester)}</p>
+          </div>
+          ${statusBadge('course', c.status)}
+        </div>
+        ${chs.length ? chs.map((ch) => {
+          const ls = lessons.filter((l) => l.chapterId === ch.id);
+          return `
+            <div class="card" style="margin-bottom:.7rem">
+              <div class="card-head"><h3>${esc(ch.title)}</h3><span class="small muted">${ls.length} bài</span></div>
+              <div class="list">
+                ${ls.length ? ls.map((l) => `
+                  <div class="list-item" style="padding:.6rem 1.2rem">
+                    <span class="li-ic">${icon('book')}</span>
+                    <div style="flex:1">
+                      <h4>${esc(l.title)}</h4>
+                      <p>${esc(l.summary)}</p>
+                    </div>
+                    ${l.status === 'published' ? '<span class="badge badge-ok">Mở</span>' : '<span class="badge badge-muted">Sắp mở</span>'}
+                  </div>`).join('') : '<div class="table-empty small">Chương này chưa có bài giảng.</div>'}
+              </div>
+            </div>`;
+        }).join('') : UI.empty('Chưa có chương nào', 'Đề cương đang được cập nhật.')}
+      `;
+      Modal.open('syllabusModal');
+    }
+
+    function enroll(id) {
+      const c = courses.find((x) => x.id === id);
+      const user = Auth.user();
+      if (!user) {
+        toast('Vui lòng đăng nhập để đăng ký khóa học.', 'warn');
+        setTimeout(() => location.href = 'login.html?next=courses.html', 700);
+        return;
+      }
+      if (user.role !== 'student') {
+        toast('Chỉ tài khoản sinh viên đăng ký khóa học.', 'warn');
+        return;
+      }
+      toast(`Đã đăng ký "${c.title}". Bài giảng sẽ xuất hiện trong mục Học tập.`);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        keyword = e.target.value.trim().toLowerCase();
+        render();
+      });
+      document.getElementById('statusFilter').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        filter = btn.dataset.filter;
+        document.querySelectorAll('#statusFilter .chip').forEach((c) => c.classList.toggle('active', c === btn));
+        render();
+      });
+      document.getElementById('enrollBtn').addEventListener('click', () => {
+        if (selectedCourse) enroll(selectedCourse.id);
+      });
+    });
+  </script>
+</body>
+</html>

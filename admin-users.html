@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý tài khoản · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="admin-users">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Quản trị · Người dùng</p>
+          <h1>Quản lý tài khoản</h1>
+          <p>Duyệt đăng ký, phân quyền, khóa/mở tài khoản sinh viên và giảng viên.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" id="createBtn">+ Thêm tài khoản</button>
+      </div>
+
+      <div class="row mb-2" id="tabs">
+        <button class="chip active" type="button" data-tab="all">Tất cả <span id="cAll"></span></button>
+        <button class="chip" type="button" data-tab="pending">Chờ duyệt <span id="cPending"></span></button>
+        <button class="chip" type="button" data-tab="active">Hoạt động</button>
+        <button class="chip" type="button" data-tab="locked">Đã khóa</button>
+        <button class="chip" type="button" data-tab="rejected">Từ chối</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Danh sách</h3>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <input class="input" id="search" type="search" placeholder="Tìm tên, email, mã số..." aria-label="Tìm tài khoản">
+            </div>
+            <select class="select" id="fRole" style="min-width:140px">
+              <option value="all">Mọi vai trò</option>
+              <option value="student">Sinh viên</option>
+              <option value="teacher">Giảng viên</option>
+              <option value="admin">Quản trị viên</option>
+            </select>
+          </div>
+        </div>
+        <div id="userBox"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal thêm/sửa tài khoản -->
+  <div class="modal-backdrop" id="formModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h3 id="modalTitle">Thêm tài khoản</h3>
+        <button class="icon-btn" type="button" data-close="formModal" aria-label="Đóng">✕</button></div>
+      <div class="modal-body">
+        <div class="field" id="fName">
+          <label for="uName">Họ tên</label>
+          <input class="input" id="uName" placeholder="VD: Nguyễn Văn A">
+          <span class="error-text">Họ tên tối thiểu 3 ký tự.</span>
+        </div>
+        <div class="field" id="fEmail">
+          <label for="uEmail">Email</label>
+          <input class="input" id="uEmail" type="email" placeholder="ten@calculuslab.edu.vn">
+          <span class="error-text" id="emailError">Email không hợp lệ.</span>
+        </div>
+        <div class="grid grid-2" style="gap:.8rem">
+          <div class="field">
+            <label for="uRole">Vai trò</label>
+            <select class="select" id="uRole">
+              <option value="student">Sinh viên</option>
+              <option value="teacher">Giảng viên</option>
+              <option value="admin">Quản trị viên</option>
+            </select>
+          </div>
+          <div class="field" id="fCode">
+            <label for="uCode">Mã số</label>
+            <input class="input" id="uCode" placeholder="VD: 2551100099">
+            <span class="error-text">Nhập mã số.</span>
+          </div>
+        </div>
+        <div class="field" id="fPassword">
+          <label for="uPassword">Mật khẩu ban đầu</label>
+          <input class="input" id="uPassword" type="text" value="123456">
+          <span class="error-text">Mật khẩu tối thiểu 6 ký tự.</span>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="uStatus">Trạng thái</label>
+          <select class="select" id="uStatus">
+            <option value="active">Đang hoạt động</option>
+            <option value="pending">Chờ duyệt</option>
+            <option value="locked">Đã khóa</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="formModal">Hủy</button>
+        <button class="btn btn-primary" type="button" id="modalSave">Lưu tài khoản</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let users = [];
+    let tab = 'all';
+    let editingId = null;
+    const myId = Auth.user()?.id;
+
+    App.ready(async () => {
+      try {
+        users = await Api.list('users');
+        document.querySelector('.search-wrap')?.insertAdjacentHTML('afterbegin', icon('search'));
+        render();
+      } catch (err) {
+        document.getElementById('userBox').innerHTML = UI.error(err.message, 'retryUsers');
+        document.getElementById('retryUsers')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function render() {
+      document.getElementById('cAll').textContent = `(${users.length})`;
+      document.getElementById('cPending').textContent = `(${users.filter((u) => u.status === 'pending').length})`;
+
+      const key = document.getElementById('search').value.trim().toLowerCase();
+      const role = document.getElementById('fRole').value;
+      const list = users.filter((u) =>
+        (tab === 'all' || u.status === tab) &&
+        (role === 'all' || u.role === role) &&
+        (!key || u.name.toLowerCase().includes(key) || u.email.toLowerCase().includes(key) || (u.code || '').toLowerCase().includes(key)));
+
+      const box = document.getElementById('userBox');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không có tài khoản phù hợp', 'Thử bộ lọc khác hoặc thêm tài khoản mới.');
+        return;
+      }
+
+      box.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead><tr><th>Người dùng</th><th>Vai trò</th><th>Mã số</th><th>Tham gia</th><th>Đăng nhập cuối</th><th>Trạng thái</th><th style="text-align:right">Hành động</th></tr></thead>
+        <tbody>${list.map((u) => {
+          const self = u.id === myId;
+          return `<tr>
+            <td><div class="media" style="align-items:center">
+              <div class="avatar" style="width:34px;height:34px;font-size:.78rem">${esc(initials(u.name))}</div>
+              <div><strong>${esc(u.name)}</strong>${self ? ' <span class="badge badge-muted">Bạn</span>' : ''}
+                <div class="small muted">${esc(u.email)}</div></div>
+            </div></td>
+            <td><select class="select" data-role="${u.id}" style="min-width:118px;padding:.3rem .5rem;font-size:.8rem" ${self ? 'disabled' : ''}>
+              ${['student', 'teacher', 'admin'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}
+            </select></td>
+            <td class="small">${esc(u.code || '—')}</td>
+            <td class="small">${fmtDate(u.joinedAt)}</td>
+            <td class="small">${esc(u.lastLogin || '—')}</td>
+            <td>${statusBadge('user', u.status)}</td>
+            <td style="text-align:right;white-space:nowrap">
+              ${u.status === 'pending' ? `
+                <button class="btn btn-sm btn-primary" type="button" data-approve="${u.id}">Duyệt</button>
+                <button class="btn btn-sm btn-ghost" type="button" data-reject="${u.id}">Từ chối</button>` : ''}
+              ${u.status === 'active' && !self ? `<button class="btn btn-sm btn-ghost" type="button" data-lock="${u.id}">${icon('lock')}</button>` : ''}
+              ${u.status === 'locked' ? `<button class="btn btn-sm btn-ghost" type="button" data-unlock="${u.id}">${icon('play')}</button>` : ''}
+              <button class="btn btn-sm btn-ghost" type="button" data-edit="${u.id}">${icon('edit')}</button>
+              ${!self ? `<button class="btn btn-sm btn-ghost" type="button" data-del="${u.id}">${icon('trash')}</button>` : ''}
+            </td></tr>`;
+        }).join('')}</tbody></table></div>`;
+
+      bind();
+    }
+
+    function bind() {
+      const box = document.getElementById('userBox');
+      box.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.approve), 'active', 'Đã duyệt tài khoản.')));
+      box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.reject), 'rejected', 'Đã từ chối tài khoản.', 'warn')));
+      box.querySelectorAll('[data-lock]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.lock), 'locked', 'Đã khóa tài khoản.', 'warn')));
+      box.querySelectorAll('[data-unlock]').forEach((b) => b.addEventListener('click', () => setStatus(Number(b.dataset.unlock), 'active', 'Đã mở khóa tài khoản.')));
+      box.querySelectorAll('[data-role]').forEach((s) => s.addEventListener('change', () => changeRole(Number(s.dataset.role), s.value)));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeUser(Number(b.dataset.del))));
+    }
+
+    async function setStatus(id, status, msg, tone = 'ok') {
+      await Api.update('users', id, { status });
+      users.find((u) => u.id === id).status = status;
+      render();
+      toast(msg, tone);
+    }
+
+    async function changeRole(id, role) {
+      await Api.update('users', id, { role });
+      const u = users.find((x) => x.id === id);
+      u.role = role;
+      render();
+      toast(`Đã đổi vai trò của ${u.name} thành ${ROLE_LABEL[role]}.`);
+    }
+
+    function openCreate() {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = 'Thêm tài khoản';
+      ['uName', 'uEmail', 'uCode'].forEach((id) => { document.getElementById(id).value = ''; });
+      document.getElementById('uPassword').value = '123456';
+      document.getElementById('uRole').value = 'student';
+      document.getElementById('uStatus').value = 'active';
+      document.querySelectorAll('#formModal .field').forEach((f) => f.classList.remove('invalid'));
+      Modal.open('formModal');
+    }
+
+    function openEdit(id) {
+      const u = users.find((x) => x.id === id);
+      editingId = id;
+      document.getElementById('modalTitle').textContent = 'Sửa tài khoản';
+      document.getElementById('uName').value = u.name;
+      document.getElementById('uEmail').value = u.email;
+      document.getElementById('uCode').value = u.code || '';
+      document.getElementById('uPassword').value = u.password || '123456';
+      document.getElementById('uRole').value = u.role;
+      document.getElementById('uStatus').value = u.status;
+      document.querySelectorAll('#formModal .field').forEach((f) => f.classList.remove('invalid'));
+      Modal.open('formModal');
+    }
+
+    async function saveUser() {
+      const name = document.getElementById('uName').value.trim();
+      const email = document.getElementById('uEmail').value.trim().toLowerCase();
+      const code = document.getElementById('uCode').value.trim();
+      const password = document.getElementById('uPassword').value;
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      const dup = users.some((u) => u.email.toLowerCase() === email && u.id !== editingId);
+
+      const badName = name.length < 3;
+      const badCode = !code;
+      const badPass = password.length < 6;
+      document.getElementById('fName').classList.toggle('invalid', badName);
+      document.getElementById('fEmail').classList.toggle('invalid', !emailOk || dup);
+      document.getElementById('emailError').textContent = dup ? 'Email này đã được dùng.' : 'Email không hợp lệ.';
+      document.getElementById('fCode').classList.toggle('invalid', badCode);
+      document.getElementById('fPassword').classList.toggle('invalid', badPass);
+      if (badName || !emailOk || dup || badCode || badPass) return;
+
+      const payload = {
+        name, email, code, password,
+        role: document.getElementById('uRole').value,
+        status: document.getElementById('uStatus').value,
+        joinedAt: editingId ? users.find((u) => u.id === editingId).joinedAt : new Date().toISOString().slice(0, 10),
+        lastLogin: editingId ? users.find((u) => u.id === editingId).lastLogin : '—'
+      };
+
+      const btn = document.getElementById('modalSave');
+      btn.disabled = true;
+      try {
+        if (editingId) {
+          const updated = await Api.update('users', editingId, payload);
+          users[users.findIndex((u) => u.id === editingId)] = updated;
+          toast('Đã cập nhật tài khoản.');
+        } else {
+          const created = await Api.add('users', payload);
+          users.unshift(created);
+          toast('Đã thêm tài khoản mới.');
+        }
+        Modal.close('formModal');
+        render();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function removeUser(id) {
+      const u = users.find((x) => x.id === id);
+      Confirm.ask(`Xóa tài khoản của ${u.name}? Hành động này không thể hoàn tác.`, async () => {
+        await Api.remove('users', id);
+        users = users.filter((x) => x.id !== id);
+        render();
+        toast('Đã xóa tài khoản.', 'warn');
+      }, { title: 'Xóa tài khoản', okText: 'Xóa', danger: true });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('createBtn').addEventListener('click', openCreate);
+      document.getElementById('modalSave').addEventListener('click', saveUser);
+      document.getElementById('tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        tab = b.dataset.tab;
+        document.querySelectorAll('#tabs .chip').forEach((c) => c.classList.toggle('active', c === b));
+        render();
+      });
+      document.getElementById('search').addEventListener('input', render);
+      document.getElementById('fRole').addEventListener('change', render);
+    });
+  </script>
+</body>
+</html>

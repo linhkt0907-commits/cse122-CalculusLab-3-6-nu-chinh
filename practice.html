@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Luyện tập · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="practice">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Điểm nhấn sáng tạo · Lời giải từng bước</p>
+          <h1>Luyện tập có hướng dẫn</h1>
+          <p>Làm bài, kiểm tra đáp án, rồi đi qua từng bước lập luận bằng nút Tiếp / Lùi.</p>
+        </div>
+        <div class="row" id="progressPill">
+          <span class="badge badge-muted">Bài 1/3</span>
+        </div>
+      </div>
+
+      <div class="row" style="margin-bottom:1rem" id="quizPicker">
+        <span class="small muted">Chọn bài:</span>
+      </div>
+
+      <div id="quizArea" class="stack" style="max-width:920px">
+        <div class="skeleton card-sk"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const PRACTICE_IDS = [1, 4, 7];
+    let questions = [];
+    let idx = 0;
+    let selected = null;
+    let checked = false;
+    let revealed = 0;      // số bước đã mở
+    let showSolution = false;
+
+    App.ready(async () => {
+      try {
+        const all = await Api.list('questions');
+        questions = PRACTICE_IDS.map((id) => all.find((q) => q.id === id)).filter(Boolean);
+        renderPicker();
+        renderQuestion();
+      } catch (err) {
+        document.getElementById('quizArea').innerHTML = UI.error(err.message, 'retryPractice');
+        document.getElementById('retryPractice')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function renderPicker() {
+      document.getElementById('quizPicker').innerHTML = `
+        <span class="small muted">Chọn bài:</span>
+        ${questions.map((q, i) => `<button class="chip ${i === idx ? 'active' : ''}" type="button" data-pick="${i}">
+          ${i + 1}. ${esc(q.topic)}</button>`).join('')}`;
+      document.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+        idx = Number(b.dataset.pick);
+        selected = null; checked = false; revealed = 0; showSolution = false;
+        renderPicker();
+        renderQuestion();
+      }));
+    }
+
+    function renderQuestion() {
+      const q = questions[idx];
+      const area = document.getElementById('quizArea');
+      const sol = SEED.solutions[q.id];
+      document.getElementById('progressPill').innerHTML = `<span class="badge badge-muted">Bài ${idx + 1}/${questions.length}</span>`;
+
+      const answerHTML = q.options.length
+        ? `<div class="option-list" id="options">
+             ${q.options.map((op, i) => `
+               <button class="option ${selected === i ? 'selected' : ''} ${checked ? (i === q.answer ? 'correct' : (selected === i ? 'wrong' : '')) : ''}"
+                 type="button" data-opt="${i}" ${checked ? 'disabled' : ''}>
+                 <span class="opt-key">${'ABCD'[i]}</span><span>${esc(op)}</span>
+               </button>`).join('')}
+           </div>`
+        : `<div class="field" style="margin:0">
+             <label for="freeAnswer">Bài làm của bạn</label>
+             <textarea class="textarea" id="freeAnswer" placeholder="Trình bày các bước tính..."></textarea>
+             <span class="hint">Bài tự luận: bạn tự gõ lời giải, sau đó đối chiếu với lời giải mẫu.</span>
+           </div>`;
+
+      area.innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <h3>${esc(q.topic)}</h3>
+            <div class="qmeta">
+              ${statusBadge('difficulty', q.difficulty)}
+              <span class="badge badge-muted">${q.type === 'tu_luan' ? 'Tự luận' : 'Trắc nghiệm'}</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <p style="font-size:1rem;color:var(--ink)"><strong>Đề bài.</strong> ${esc(q.content)}</p>
+            ${answerHTML}
+            <div id="feedback" class="mt-2"></div>
+            <div class="row mt-2">
+              ${q.options.length ? `<button class="btn btn-primary" type="button" id="checkBtn" ${!checked && selected === null ? 'disabled' : ''}>
+                ${checked ? 'Đã kiểm tra' : 'Kiểm tra đáp án'}</button>` : ''}
+              <button class="btn ${q.options.length ? '' : 'btn-primary'}" type="button" id="solutionBtn">
+                ${showSolution ? 'Ẩn lời giải' : 'Xem lời giải từng bước'}
+              </button>
+              <button class="btn btn-ghost" type="button" id="resetBtn">Làm lại</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="solutionCard"></div>`;
+
+      // Sự kiện chọn đáp án
+      area.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', () => {
+        if (checked) return;
+        selected = Number(b.dataset.opt);
+        area.querySelectorAll('[data-opt]').forEach((x, i) => x.classList.toggle('selected', i === selected));
+        document.getElementById('checkBtn').disabled = false;
+      }));
+
+      document.getElementById('checkBtn')?.addEventListener('click', () => {
+        checked = true;
+        const ok = selected === q.answer;
+        area.querySelectorAll('[data-opt]').forEach((b, i) => {
+          b.disabled = true;
+          b.classList.toggle('correct', i === q.answer);
+          if (i === selected && i !== q.answer) b.classList.add('wrong');
+        });
+        const checkBtn = document.getElementById('checkBtn');
+        checkBtn.textContent = 'Đã kiểm tra';
+        checkBtn.disabled = true;
+        document.getElementById('feedback').innerHTML = `
+          <div class="alert ${ok ? 'alert-ok' : 'alert-danger'}">
+            <span>${icon(ok ? 'check' : 'alert')}</span>
+            <div><strong>${ok ? 'Chính xác!' : 'Chưa đúng.'}</strong>
+            Đáp án đúng là <strong>${'ABCD'[q.answer]}. ${esc(q.options[q.answer])}</strong>.<br>
+            <span class="small">${esc(q.explanation)}</span></div>
+          </div>`;
+        if (ok) toast('Chính xác! Xem lời giải chi tiết bên dưới.');
+      });
+
+      document.getElementById('solutionBtn').addEventListener('click', () => {
+        showSolution = !showSolution;
+        revealed = showSolution ? 1 : 0;
+        document.getElementById('solutionBtn').textContent = showSolution ? 'Ẩn lời giải' : 'Xem lời giải từng bước';
+        renderSolution();
+      });
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        selected = null; checked = false; revealed = 0; showSolution = false;
+        renderQuestion();
+      });
+
+      if (showSolution) renderSolution();
+    }
+
+    function renderSolution() {
+      const q = questions[idx];
+      const sol = SEED.solutions[q.id];
+      const box = document.getElementById('solutionCard');
+      if (!showSolution) { box.innerHTML = ''; return; }
+      if (!sol) {
+        box.innerHTML = `<div class="card">${UI.empty('Chưa có lời giải mẫu', 'Bài này chưa được soạn lời giải từng bước.')}</div>`;
+        return;
+      }
+
+      const total = sol.steps.length;
+      box.innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 style="margin:0">Lời giải từng bước</h3>
+              <p class="small muted" style="margin:0">${esc(sol.problem)}</p>
+            </div>
+            <span class="badge badge-brand" id="stepCount">Bước ${revealed}/${total}</span>
+          </div>
+          <div class="card-body">
+            <div class="step-list" id="stepList">
+              ${sol.steps.map((s, i) => `
+                <div class="step ${i < revealed ? 'revealed' : ''} ${i === revealed - 1 ? 'current' : ''} ${i < revealed - 1 ? 'done' : ''}">
+                  <div class="step-num">${i < revealed - 1 ? '✓' : i + 1}</div>
+                  <div>
+                    <h4>${esc(s.title)}</h4>
+                    <p>${esc(s.text)}</p>
+                    <div class="formula">${esc(s.formula)}</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+            <div class="row-between mt-3">
+              <div class="step-dots">
+                ${sol.steps.map((_, i) => `<span class="${i < revealed ? 'on' : ''}"></span>`).join('')}
+              </div>
+              <div class="step-controls">
+                <button class="btn btn-sm" type="button" id="stepPrev" ${revealed <= 1 ? 'disabled' : ''}>← Lùi</button>
+                <button class="btn btn-sm btn-primary" type="button" id="stepNext" ${revealed >= total ? 'disabled' : ''}>
+                  ${revealed >= total ? 'Hết các bước' : 'Tiếp →'}
+                </button>
+              </div>
+            </div>
+            <p class="hint mt-1">Mẹo: dùng phím ← → để chuyển bước nhanh.</p>
+          </div>
+        </div>`;
+
+      document.getElementById('stepNext').addEventListener('click', () => {
+        if (revealed < total) { revealed++; renderSolution(); }
+        if (revealed === total) toast('Đã xem hết các bước. Thử làm lại mà không cần gợi ý!');
+      });
+      document.getElementById('stepPrev').addEventListener('click', () => {
+        if (revealed > 1) { revealed--; renderSolution(); }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!showSolution) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); if (revealed < SEED.solutions[questions[idx].id].steps.length) { revealed++; renderSolution(); } }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); if (revealed > 1) { revealed--; renderSolution(); } }
+    });
+  </script>
+</body>
+</html>

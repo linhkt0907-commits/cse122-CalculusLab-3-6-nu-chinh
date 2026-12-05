@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hồ sơ cá nhân · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="profile">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Tài khoản</p>
+          <h1>Hồ sơ cá nhân</h1>
+          <p>Xem và cập nhật thông tin đăng nhập của bạn.</p>
+        </div>
+      </div>
+
+      <div class="card mb-2" id="heroCard">
+        <div class="media" style="align-items:center;gap:1rem">
+          <div class="avatar" style="width:64px;height:64px;font-size:1.4rem" id="bigAvatar">?</div>
+          <div style="min-width:0;flex:1">
+            <h2 style="margin:0;font-size:1.25rem" id="heroName">Đang tải…</h2>
+            <p class="small muted" style="margin:.15rem 0 .4rem" id="heroEmail"></p>
+            <span class="badge badge-brand" id="heroRole"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-head"><h3>Thông tin cá nhân</h3></div>
+          <div class="card-body">
+            <div class="field" id="fName">
+              <label for="pName">Họ tên</label>
+              <input class="input" id="pName">
+              <span class="error-text">Họ tên tối thiểu 3 ký tự.</span>
+            </div>
+            <div class="field" id="fEmail">
+              <label for="pEmail">Email</label>
+              <input class="input" id="pEmail" type="email">
+              <span class="error-text">Email không hợp lệ.</span>
+            </div>
+            <div class="field">
+              <label for="pCode">Mã số</label>
+              <input class="input" id="pCode" disabled>
+            </div>
+            <button class="btn btn-primary" type="button" id="saveInfo">Lưu thay đổi</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>Đổi mật khẩu</h3></div>
+          <div class="card-body">
+            <div class="field" id="fOld">
+              <label for="pOld">Mật khẩu hiện tại</label>
+              <input class="input" id="pOld" type="password" autocomplete="current-password">
+              <span class="error-text">Mật khẩu hiện tại không đúng.</span>
+            </div>
+            <div class="field" id="fNew">
+              <label for="pNew">Mật khẩu mới</label>
+              <input class="input" id="pNew" type="password" autocomplete="new-password">
+              <span class="error-text">Mật khẩu mới tối thiểu 6 ký tự.</span>
+            </div>
+            <div class="field" id="fConfirm">
+              <label for="pConfirm">Nhập lại mật khẩu mới</label>
+              <input class="input" id="pConfirm" type="password" autocomplete="new-password">
+              <span class="error-text">Mật khẩu nhập lại không khớp.</span>
+            </div>
+            <button class="btn" type="button" id="savePass">Cập nhật mật khẩu</button>
+            <p class="small muted mt-2" style="margin-bottom:0">Dữ liệu demo: mật khẩu mặc định của mọi tài khoản là <strong>123456</strong>.</p>
+          </div>
+        </section>
+      </div>
+
+      <section class="card mt-3">
+        <div class="card-head"><h3>Thông tin tài khoản</h3></div>
+        <div class="card-body">
+          <dl class="kv" id="accountInfo"></dl>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let me = null;
+
+    App.ready(async () => {
+      try {
+        const session = Auth.user();
+        const users = await Api.list('users');
+        me = users.find((u) => u.id === session.id);
+        if (!me) return (location.href = '404.html');
+
+        document.getElementById('bigAvatar').textContent = initials(me.name);
+        document.getElementById('heroName').textContent = me.name;
+        document.getElementById('heroEmail').textContent = me.email;
+        document.getElementById('heroRole').textContent = ROLE_LABEL[me.role];
+        document.getElementById('pName').value = me.name;
+        document.getElementById('pEmail').value = me.email;
+        document.getElementById('pCode').value = me.code || '—';
+        document.getElementById('accountInfo').innerHTML = `
+          <dt>Vai trò</dt><dd>${ROLE_LABEL[me.role]}</dd>
+          <dt>Trạng thái</dt><dd>${statusBadge('user', me.status)}</dd>
+          <dt>Ngày tham gia</dt><dd>${fmtDate(me.joinedAt)}</dd>
+          <dt>Đăng nhập gần nhất</dt><dd>${esc(me.lastLogin || '—')}</dd>`;
+      } catch (err) {
+        document.getElementById('heroName').textContent = 'Không tải được hồ sơ';
+        toast(err.message, 'danger');
+      }
+    });
+
+    async function saveInfo() {
+      const name = document.getElementById('pName').value.trim();
+      const email = document.getElementById('pEmail').value.trim().toLowerCase();
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      document.getElementById('fName').classList.toggle('invalid', name.length < 3);
+      document.getElementById('fEmail').classList.toggle('invalid', !emailOk);
+      if (name.length < 3 || !emailOk) return;
+
+      const btn = document.getElementById('saveInfo');
+      btn.disabled = true;
+      try {
+        const updated = await Api.update('users', me.id, { name, email });
+        me = updated;
+        Auth.login(me);
+        document.getElementById('heroName').textContent = me.name;
+        document.getElementById('heroEmail').textContent = me.email;
+        document.getElementById('bigAvatar').textContent = initials(me.name);
+        const chip = document.querySelector('.user-chip .avatar');
+        const uname = document.querySelector('.user-chip .uname');
+        if (chip) chip.textContent = initials(me.name);
+        if (uname) uname.textContent = me.name;
+        toast('Đã cập nhật thông tin cá nhân.');
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function savePassword() {
+      const oldP = document.getElementById('pOld').value;
+      const newP = document.getElementById('pNew').value;
+      const confirmP = document.getElementById('pConfirm').value;
+
+      const badOld = oldP !== me.password;
+      const badNew = newP.length < 6;
+      const badConfirm = confirmP !== newP;
+      document.getElementById('fOld').classList.toggle('invalid', badOld);
+      document.getElementById('fNew').classList.toggle('invalid', badNew);
+      document.getElementById('fConfirm').classList.toggle('invalid', badConfirm);
+      if (badOld || badNew || badConfirm) return;
+
+      const btn = document.getElementById('savePass');
+      btn.disabled = true;
+      try {
+        const updated = await Api.update('users', me.id, { password: newP });
+        me = updated;
+        ['pOld', 'pNew', 'pConfirm'].forEach((id) => { document.getElementById(id).value = ''; });
+        toast('Đã đổi mật khẩu thành công.');
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('saveInfo').addEventListener('click', saveInfo);
+      document.getElementById('savePass').addEventListener('click', savePassword);
+    });
+  </script>
+</body>
+</html>

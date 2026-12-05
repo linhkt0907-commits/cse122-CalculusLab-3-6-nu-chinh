@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thống kê lớp · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/charts.js"></script>
+</head>
+<body data-page="class-stats">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giảng viên · Báo cáo</p>
+          <h1>Thống kê lớp học</h1>
+          <p>Theo dõi điểm số, mức độ hoàn thành và phát hiện sinh viên cần hỗ trợ.</p>
+        </div>
+        <select class="select" id="fClass" style="min-width:170px">
+          <option value="all">Tất cả lớp</option>
+        </select>
+      </div>
+
+      <div class="grid grid-4" id="kpis">
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <div class="card-head"><h3>Phân bố điểm</h3><span class="small muted">Bài đã chấm</span></div>
+          <div class="card-body"><canvas class="mini-chart" id="distChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Hoạt động theo tuần</h3>
+            <div class="legend-row">
+              <span class="legend-dot" style="background:#4338ca"></span><span class="small">Bài học</span>
+              <span class="legend-dot" style="background:#0e7490"></span><span class="small">Bài nộp</span>
+            </div>
+          </div>
+          <div class="card-body"><canvas class="mini-chart" id="weekChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-head">
+          <h3>Sinh viên</h3>
+          <div class="row">
+            <label class="row small" style="gap:.4rem;cursor:pointer">
+              <input type="checkbox" id="onlyWeak"> Chỉ hiện cần hỗ trợ
+            </label>
+            <button class="btn btn-sm" type="button" id="remindBtn">Gửi nhắc nhở</button>
+          </div>
+        </div>
+        <div id="studentBox"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let students = [], submissions = [], weekly = null;
+
+    App.ready(async () => {
+      try {
+        const db = await Api.list('students');
+        students = db;
+        submissions = await Api.list('submissions');
+        weekly = Store.load().weeklyActivity || { labels: [], lessons: [], submissions: [] };
+
+        const classes = [...new Set(students.map((s) => s.className))].sort();
+        document.getElementById('fClass').innerHTML += classes
+          .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+
+        renderKpis();
+        renderCharts();
+        renderTable();
+      } catch (err) {
+        document.getElementById('studentBox').innerHTML = UI.error(err.message, 'retryStats');
+        document.getElementById('retryStats')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    const graded = () => submissions.filter((s) => s.status === 'graded' && typeof s.score === 'number');
+    const avgScore = (arr) => arr.length ? arr.reduce((s, x) => s + x.score, 0) / arr.length : 0;
+    const classStudents = () => {
+      const c = document.getElementById('fClass').value;
+      return c === 'all' ? students : students.filter((s) => s.className === c);
+    };
+
+    function renderKpis() {
+      const g = graded();
+      const avg = avgScore(g);
+      const passRate = g.length ? (g.filter((s) => s.score >= 5).length / g.length) * 100 : 0;
+      const pending = submissions.filter((s) => s.status === 'pending').length;
+
+      document.getElementById('kpis').innerHTML = `
+        <div class="card kpi"><div class="kpi-ic">${icon('users')}</div><div>
+          <div class="kpi-label">Sĩ số hiển thị</div><div class="kpi-value">${classStudents().length}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic teal">${icon('chart')}</div><div>
+          <div class="kpi-label">Điểm trung bình</div><div class="kpi-value">${avg.toFixed(1)}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic ok">${icon('check')}</div><div>
+          <div class="kpi-label">Tỉ lệ đạt (≥ 5)</div><div class="kpi-value">${Math.round(passRate)}%</div></div></div>
+        <div class="card kpi"><div class="kpi-ic gold">${icon('clock')}</div><div>
+          <div class="kpi-label">Bài chờ chấm</div><div class="kpi-value">${pending}</div></div></div>`;
+    }
+
+    function renderCharts() {
+      const buckets = [0, 0, 0, 0, 0];
+      graded().forEach((s) => {
+        const i = Math.min(4, Math.floor(s.score / 2));
+        buckets[i]++;
+      });
+      Chart.bar(document.getElementById('distChart'), {
+        labels: ['0–2', '2–4', '4–6', '6–8', '8–10'],
+        values: buckets,
+        colors: ['#b91c1c', '#d97706', '#0e7490', '#4338ca', '#047857'],
+        showValues: true
+      });
+
+      Chart.line(document.getElementById('weekChart'), {
+        labels: weekly.labels,
+        series: [
+          { values: weekly.lessons, color: '#4338ca' },
+          { values: weekly.submissions, color: '#0e7490' }
+        ]
+      });
+    }
+
+    function toneClass(avg) {
+      return avg >= 7 ? 'ok' : avg >= 5 ? 'warn' : 'danger';
+    }
+
+    function renderTable() {
+      const onlyWeak = document.getElementById('onlyWeak').checked;
+      let list = classStudents().slice().sort((a, b) => a.avg - b.avg);
+      if (onlyWeak) list = list.filter((s) => s.weak);
+
+      const box = document.getElementById('studentBox');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không có sinh viên nào', onlyWeak
+          ? 'Lớp này hiện không có sinh viên bị gắn nhãn cần hỗ trợ.'
+          : 'Thử chọn lớp khác.');
+        return;
+      }
+
+      box.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead><tr><th>Sinh viên</th><th>Lớp</th><th style="min-width:160px">Tiến độ</th><th class="num">Điểm TB</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>${list.map((s) => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.code)}</div></td>
+            <td class="small">${esc(s.className)}</td>
+            <td>
+              <div class="row" style="gap:.6rem;flex-wrap:nowrap">
+                <div class="progress ${toneClass(s.avg)}" style="flex:1"><span style="width:${s.progress}%"></span></div>
+                <span class="small muted" style="min-width:34px;text-align:right">${s.progress}%</span>
+              </div>
+            </td>
+            <td class="num"><strong>${s.avg.toFixed(1)}</strong></td>
+            <td>${s.weak
+              ? '<span class="badge badge-danger">Cần hỗ trợ</span>'
+              : '<span class="badge badge-ok">Ổn định</span>'}</td>
+            <td style="text-align:right">
+              <button class="btn btn-sm btn-ghost" type="button" data-remind="${s.id}">Nhắc nhở</button>
+            </td>
+          </tr>`).join('')}</tbody></table></div>`;
+
+      box.querySelectorAll('[data-remind]').forEach((b) => b.addEventListener('click', () => {
+        const s = students.find((x) => x.id === Number(b.dataset.remind));
+        toast(`Đã gửi nhắc nhở tới ${s.name}.`, 'ok');
+      }));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('fClass').addEventListener('change', () => {
+        renderKpis();
+        renderTable();
+      });
+      document.getElementById('onlyWeak').addEventListener('change', renderTable);
+      document.getElementById('remindBtn').addEventListener('click', () => {
+        const weak = classStudents().filter((s) => s.weak);
+        if (!weak.length) return toast('Không có sinh viên cần hỗ trợ trong lớp này.', 'warn');
+        Confirm.ask(`Gửi email nhắc nhở tới ${weak.length} sinh viên cần hỗ trợ?`, () => {
+          toast(`Đã gửi nhắc nhở tới ${weak.length} sinh viên.`, 'ok');
+        }, { title: 'Gửi nhắc nhở', okText: 'Gửi' });
+      });
+    });
+  </script>
+</body>
+</html>

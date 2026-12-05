@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cài đặt · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="settings">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Tài khoản</p>
+          <h1>Cài đặt</h1>
+          <p>Tùy chỉnh giao diện, thông báo và dữ liệu demo.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-head"><h3>Giao diện</h3></div>
+          <div class="card-body">
+            <p class="small muted" style="margin-top:0">Chọn chế độ hiển thị phù hợp khi học buổi tối.</p>
+            <div class="row" id="themeChoices">
+              <button class="chip" type="button" data-theme-choice="light">☀️ Sáng</button>
+              <button class="chip" type="button" data-theme-choice="dark">🌙 Tối</button>
+            </div>
+            <div class="divider"></div>
+            <p class="small muted" style="margin:0">Chế độ đã chọn được lưu trên trình duyệt này.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>Thông báo</h3></div>
+          <div class="card-body">
+            <label class="check mb-2">
+              <input type="checkbox" id="prefAssign">
+              <span><strong>Bài tập mới</strong><br><span class="small muted">Nhận thông báo khi giảng viên giao bài.</span></span>
+            </label>
+            <label class="check mb-2">
+              <input type="checkbox" id="prefGrade">
+              <span><strong>Kết quả chấm bài</strong><br><span class="small muted">Báo khi bài nộp được chấm điểm.</span></span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="prefWeekly">
+              <span><strong>Báo cáo tuần</strong><br><span class="small muted">Tóm tắt tiến độ vào mỗi sáng thứ Hai.</span></span>
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <section class="card mt-3">
+        <div class="card-head"><h3>Dữ liệu demo</h3></div>
+        <div class="card-body">
+          <p class="small muted" style="margin-top:0">Website dùng dữ liệu mẫu lưu trong trình duyệt (localStorage). Bạn có thể đặt lại bất cứ lúc nào.</p>
+          <div class="row">
+            <button class="btn" type="button" id="resetData">Khôi phục dữ liệu mẫu</button>
+            <button class="btn" type="button" id="clearProgress">Xóa tiến độ &amp; ghi chú của tôi</button>
+          </div>
+          <div class="divider"></div>
+          <div class="row" style="justify-content:space-between">
+            <div>
+              <strong style="font-size:.92rem">Phiên đăng nhập</strong>
+              <p class="small muted" style="margin:.1rem 0 0">Thoát khỏi tài khoản hiện tại trên thiết bị này.</p>
+            </div>
+            <button class="btn btn-danger btn-sm" type="button" id="logoutBtn">Đăng xuất</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const PREF_KEY = 'cl.prefs';
+
+    function syncThemeChips() {
+      const t = Theme.get();
+      document.querySelectorAll('[data-theme-choice]').forEach((b) =>
+        b.classList.toggle('active', b.dataset.themeChoice === t));
+    }
+
+    function loadPrefs() {
+      let prefs = { assign: true, grade: true, weekly: false };
+      try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch (e) { /* dùng mặc định */ }
+      document.getElementById('prefAssign').checked = prefs.assign;
+      document.getElementById('prefGrade').checked = prefs.grade;
+      document.getElementById('prefWeekly').checked = prefs.weekly;
+    }
+
+    App.ready(() => {
+      syncThemeChips();
+      loadPrefs();
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('themeChoices').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-theme-choice]');
+        if (!b) return;
+        Theme.apply(b.dataset.themeChoice);
+        $$('[data-theme-icon]').forEach((el) => {
+          el.innerHTML = icon(Theme.get() === 'dark' ? 'sun' : 'moon');
+        });
+        syncThemeChips();
+        toast(`Đã chuyển sang giao diện ${b.dataset.themeChoice === 'dark' ? 'tối' : 'sáng'}.`);
+      });
+
+      ['prefAssign', 'prefGrade', 'prefWeekly'].forEach((id) => {
+        document.getElementById(id).addEventListener('change', () => {
+          localStorage.setItem(PREF_KEY, JSON.stringify({
+            assign: document.getElementById('prefAssign').checked,
+            grade: document.getElementById('prefGrade').checked,
+            weekly: document.getElementById('prefWeekly').checked
+          }));
+          toast('Đã lưu tùy chọn thông báo.');
+        });
+      });
+
+      document.getElementById('resetData').addEventListener('click', () => {
+        Confirm.ask('Khôi phục toàn bộ dữ liệu về trạng thái ban đầu? Các thay đổi demo sẽ mất.', () => {
+          Store.reset();
+          toast('Đã khôi phục dữ liệu mẫu.');
+          setTimeout(() => location.reload(), 600);
+        }, { title: 'Khôi phục dữ liệu', okText: 'Khôi phục', danger: true });
+      });
+
+      document.getElementById('clearProgress').addEventListener('click', () => {
+        Confirm.ask('Xóa tiến độ bài học, ghi chú và flashcard đã thuộc?', () => {
+          Object.keys(localStorage).filter((k) => k.startsWith('cl.done.') || k.startsWith('cl.note.') || k === 'cl.flash.known')
+            .forEach((k) => localStorage.removeItem(k));
+          toast('Đã xóa tiến độ và ghi chú của bạn.', 'warn');
+        }, { title: 'Xóa tiến độ', okText: 'Xóa', danger: true });
+      });
+
+      document.getElementById('logoutBtn').addEventListener('click', () => {
+        Auth.logout();
+        location.href = 'index.html';
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bài tập &amp; đề · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="assignment-manager">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giảng viên · Đánh giá</p>
+          <h1>Bài tập &amp; đề kiểm tra</h1>
+          <p>Quản lý bài tập, ngân hàng đề, hạn nộp và trạng thái giao bài.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" id="createBtn">+ Tạo bài tập</button>
+      </div>
+
+      <div class="grid grid-4" id="statCards">
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div><div class="skeleton card-sk"></div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-head">
+          <h3>Danh sách bài tập</h3>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <input class="input" id="search" type="search" placeholder="Tìm bài tập..." aria-label="Tìm bài tập">
+            </div>
+            <select class="select" id="fType" style="min-width:130px">
+              <option value="all">Mọi loại</option>
+              <option value="trac_nghiem">Trắc nghiệm</option>
+              <option value="tu_luan">Tự luận</option>
+            </select>
+            <select class="select" id="fStatus" style="min-width:130px">
+              <option value="all">Mọi trạng thái</option>
+              <option value="open">Đang mở</option>
+              <option value="draft">Bản nháp</option>
+              <option value="closed">Đã đóng</option>
+            </select>
+          </div>
+        </div>
+        <div id="tableBox"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal tạo/sửa -->
+  <div class="modal-backdrop" id="formModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h3 id="modalTitle">Tạo bài tập</h3>
+        <button class="icon-btn" type="button" data-close="formModal" aria-label="Đóng">✕</button></div>
+      <div class="modal-body">
+        <div class="field" id="fTitle">
+          <label for="aTitle">Tiêu đề</label>
+          <input class="input" id="aTitle" placeholder="VD: Bài tập đạo hàm hàm hợp">
+          <span class="error-text">Tiêu đề tối thiểu 5 ký tự.</span>
+        </div>
+        <div class="grid grid-2" style="gap:.8rem">
+          <div class="field">
+            <label for="aType">Loại bài</label>
+            <select class="select" id="aType">
+              <option value="trac_nghiem">Trắc nghiệm</option>
+              <option value="tu_luan">Tự luận</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="aDifficulty">Độ khó</label>
+            <select class="select" id="aDifficulty">
+              <option value="de">Dễ</option>
+              <option value="trung_binh">Trung bình</option>
+              <option value="kho">Khó</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-2" style="gap:.8rem">
+          <div class="field" id="fDue">
+            <label for="aDue">Hạn nộp</label>
+            <input class="input" id="aDue" type="date">
+            <span class="error-text">Chọn hạn nộp.</span>
+          </div>
+          <div class="field">
+            <label for="aStatus">Trạng thái</label>
+            <select class="select" id="aStatus">
+              <option value="draft">Bản nháp</option>
+              <option value="open">Giao ngay</option>
+              <option value="closed">Đã đóng</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="aLesson">Gắn với bài giảng</label>
+          <select class="select" id="aLesson"></select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="formModal">Hủy</button>
+        <button class="btn btn-primary" type="button" id="modalSave">Lưu bài tập</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let assignments = [], lessons = [];
+    let editingId = null;
+
+    App.ready(async () => {
+      try {
+        [assignments, lessons] = await Promise.all([Api.list('assignments'), Api.list('lessons')]);
+        document.getElementById('aLesson').innerHTML = lessons.map((l) => `<option value="${l.id}">${esc(l.title)}</option>`).join('');
+        document.querySelector('.search-wrap')?.insertAdjacentHTML('afterbegin', icon('search'));
+        renderStats();
+        renderTable();
+      } catch (err) {
+        document.getElementById('tableBox').innerHTML = UI.error(err.message, 'retryAssign');
+        document.getElementById('retryAssign')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function renderStats() {
+      const open = assignments.filter((a) => a.status === 'open').length;
+      const drafts = assignments.filter((a) => a.status === 'draft').length;
+      const subs = assignments.reduce((s, a) => s + (a.submissions || 0), 0);
+      document.getElementById('statCards').innerHTML = `
+        <div class="card kpi"><div class="kpi-ic">${icon('clip')}</div><div>
+          <div class="kpi-label">Tổng bài tập</div><div class="kpi-value">${assignments.length}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic ok">${icon('check')}</div><div>
+          <div class="kpi-label">Đang giao</div><div class="kpi-value">${open}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic gold">${icon('file')}</div><div>
+          <div class="kpi-label">Bản nháp</div><div class="kpi-value">${drafts}</div></div></div>
+        <div class="card kpi"><div class="kpi-ic teal">${icon('users')}</div><div>
+          <div class="kpi-label">Lượt nộp</div><div class="kpi-value">${subs}</div></div></div>`;
+    }
+
+    function renderTable() {
+      const key = document.getElementById('search').value.trim().toLowerCase();
+      const type = document.getElementById('fType').value;
+      const st = document.getElementById('fStatus').value;
+      const list = assignments.filter((a) =>
+        (type === 'all' || a.type === type) &&
+        (st === 'all' || a.status === st) &&
+        (!key || a.title.toLowerCase().includes(key)));
+
+      const box = document.getElementById('tableBox');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Không có bài tập phù hợp', 'Thử bỏ bộ lọc hoặc tạo bài mới.',
+          '<button class="btn btn-sm mt-2" type="button" id="emptyCreate">+ Tạo bài tập</button>');
+        document.getElementById('emptyCreate')?.addEventListener('click', openCreate);
+        return;
+      }
+
+      box.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead><tr><th>Bài tập</th><th>Loại</th><th>Độ khó</th><th>Hạn nộp</th><th class="num">Nộp</th><th>Trạng thái</th><th style="text-align:right">Hành động</th></tr></thead>
+        <tbody>${list.map((a) => {
+          const lesson = lessons.find((l) => l.id === a.lessonId);
+          return `<tr>
+            <td><strong>${esc(a.title)}</strong><div class="small muted">${esc(lesson ? lesson.title : 'Chưa gắn bài')}</div></td>
+            <td><span class="badge badge-muted">${a.type === 'tu_luan' ? 'Tự luận' : 'Trắc nghiệm'}</span></td>
+            <td>${statusBadge('difficulty', a.difficulty)}</td>
+            <td class="small">${fmtDate(a.dueDate)}</td>
+            <td class="num">${a.submissions || 0}</td>
+            <td>${statusBadge('assignment', a.status)}</td>
+            <td style="text-align:right;white-space:nowrap">
+              <button class="btn btn-sm btn-ghost" type="button" data-edit="${a.id}" title="Sửa">${icon('edit')}</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-close-a="${a.id}" title="${a.status === 'closed' ? 'Mở lại' : 'Đóng bài'}">${icon(a.status === 'closed' ? 'play' : 'lock')}</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-del="${a.id}" title="Xóa">${icon('trash')}</button>
+            </td></tr>`;
+        }).join('')}</tbody></table></div>`;
+
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeAssignment(Number(b.dataset.del))));
+      box.querySelectorAll('[data-close-a]').forEach((b) => b.addEventListener('click', () => toggleClose(Number(b.dataset.closeA))));
+    }
+
+    function openCreate() {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = 'Tạo bài tập';
+      document.getElementById('aTitle').value = '';
+      document.getElementById('aType').value = 'trac_nghiem';
+      document.getElementById('aDifficulty').value = 'trung_binh';
+      document.getElementById('aDue').value = '';
+      document.getElementById('aStatus').value = 'draft';
+      document.getElementById('fTitle').classList.remove('invalid');
+      document.getElementById('fDue').classList.remove('invalid');
+      Modal.open('formModal');
+    }
+
+    function openEdit(id) {
+      const a = assignments.find((x) => x.id === id);
+      editingId = id;
+      document.getElementById('modalTitle').textContent = 'Sửa bài tập';
+      document.getElementById('aTitle').value = a.title;
+      document.getElementById('aType').value = a.type;
+      document.getElementById('aDifficulty').value = a.difficulty;
+      document.getElementById('aDue').value = a.dueDate;
+      document.getElementById('aStatus').value = a.status;
+      document.getElementById('aLesson').value = a.lessonId;
+      document.getElementById('fTitle').classList.remove('invalid');
+      document.getElementById('fDue').classList.remove('invalid');
+      Modal.open('formModal');
+    }
+
+    async function saveAssignment() {
+      const title = document.getElementById('aTitle').value.trim();
+      const due = document.getElementById('aDue').value;
+      let ok = true;
+      document.getElementById('fTitle').classList.toggle('invalid', title.length < 5);
+      document.getElementById('fDue').classList.toggle('invalid', !due);
+      if (title.length < 5 || !due) ok = false;
+      if (!ok) return;
+
+      const payload = {
+        title,
+        type: document.getElementById('aType').value,
+        difficulty: document.getElementById('aDifficulty').value,
+        dueDate: due,
+        status: document.getElementById('aStatus').value,
+        lessonId: Number(document.getElementById('aLesson').value),
+        courseId: 1,
+        questionIds: [],
+        submissions: editingId ? assignments.find((x) => x.id === editingId).submissions : 0
+      };
+
+      const btn = document.getElementById('modalSave');
+      btn.disabled = true;
+      try {
+        if (editingId) {
+          const updated = await Api.update('assignments', editingId, payload);
+          assignments[assignments.findIndex((a) => a.id === editingId)] = updated;
+          toast('Đã cập nhật bài tập.');
+        } else {
+          const created = await Api.add('assignments', payload);
+          assignments.unshift(created);
+          toast('Đã tạo bài tập mới.');
+        }
+        Modal.close('formModal');
+        renderStats();
+        renderTable();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function toggleClose(id) {
+      const a = assignments.find((x) => x.id === id);
+      const next = a.status === 'closed' ? 'open' : 'closed';
+      await Api.update('assignments', id, { status: next });
+      a.status = next;
+      renderStats();
+      renderTable();
+      toast(next === 'closed' ? 'Đã đóng bài tập (sinh viên không nộp được nữa).' : 'Đã mở lại bài tập.', 'warn');
+    }
+
+    function removeAssignment(id) {
+      const a = assignments.find((x) => x.id === id);
+      Confirm.ask(`Xóa vĩnh viễn bài tập "${a.title}"?`, async () => {
+        await Api.remove('assignments', id);
+        assignments = assignments.filter((x) => x.id !== id);
+        renderStats();
+        renderTable();
+        toast('Đã xóa bài tập.', 'warn');
+      }, { title: 'Xóa bài tập', okText: 'Xóa', danger: true });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('createBtn').addEventListener('click', openCreate);
+      document.getElementById('modalSave').addEventListener('click', saveAssignment);
+      ['search', 'fType', 'fStatus'].forEach((id) => document.getElementById(id).addEventListener('input', renderTable));
+      document.getElementById('fType').addEventListener('change', renderTable);
+      document.getElementById('fStatus').addEventListener('change', renderTable);
+    });
+  </script>
+</body>
+</html>

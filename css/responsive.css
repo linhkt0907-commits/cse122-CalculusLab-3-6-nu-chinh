@@ -1,0 +1,125 @@
+/* ============================================================
+   CalculusLab – Responsive
+   Chỉ chứa media query, được nạp sau style.css
+   ============================================================ */
+
+/* Tablet lớn: thu cột phải của bài học */
+@media (max-width: 1180px) {
+  .lesson-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+  .split { grid-template-columns: minmax(0, 1fr) 300px; }
+}
+
+/* Tablet: bỏ sidebar dọc, chuyển thành thanh điều hướng ngang */
+@media (max-width: 1000px) {
+  .shell { grid-template-columns: 1fr; }
+  .shell > main { padding: 1.2rem 1rem 2.6rem; }
+  .crumbs { display: none; }
+  .sticky { position: static; }
+
+  .sidebar {
+    position: sticky;
+    top: 64px;
+    height: auto;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    overflow-x: auto;
+    padding: .5rem .8rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    z-index: 30;
+    scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sb-role, .sb-title, .sb-foot { display: none !important; }
+  .sb-group { display: contents; margin: 0; }
+  .sb-link {
+    margin: 0;
+    flex: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: .42rem .85rem;
+    font-size: .83rem;
+  }
+  .sb-link .ic { display: none; }
+
+  .lesson-layout, .split { grid-template-columns: 1fr; }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-strip { grid-template-columns: repeat(2, 1fr); }
+  .hero-grid { grid-template-columns: 1fr; gap: 1.8rem; }
+  .hero { padding: 2rem 0 1.6rem; }
+  .auth-shell { grid-template-columns: 1fr; }
+  .auth-art { display: none; }
+}
+
+/* Mobile: menu công khai dạng sổ xuống */
+@media (max-width: 820px) {
+  .nav-toggle { display: grid; }
+  .nav-links {
+    position: absolute;
+    top: 64px; left: 0; right: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .15rem;
+    padding: .7rem 1rem 1rem;
+    margin: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: .6rem .8rem; }
+  .topbar-inner { gap: .4rem; }
+  .brand-name small { display: none; }
+  .brand-name { font-size: .95rem; }
+  .user-chip { padding: .22rem; border-color: transparent; background: none; }
+  .user-chip .uname, .user-chip > .ic { display: none; }
+  .topbar .icon-btn { width: 34px; height: 34px; }
+
+  .grid-2, .grid-3, .grid-4, .grid-auto { grid-template-columns: 1fr; }
+  .stats-strip { grid-template-columns: repeat(2, 1fr); }
+  .page-head { align-items: flex-start; flex-direction: column; }
+  .kv { grid-template-columns: 1fr; gap: .1rem .9rem; }
+  .kv dd { margin-bottom: .5rem; }
+
+  .toolbar { width: 100%; }
+  .toolbar .input, .toolbar .select { flex: 1 1 140px; min-width: 0; }
+
+  .card-head { padding: .85rem 1rem; }
+  .card-body { padding: 1rem; }
+  .table th, .table td { padding: .6rem .7rem; }
+  .modal-body { padding: 1rem; }
+
+  .cta-band { flex-direction: column; align-items: flex-start; }
+  .flip-card { aspect-ratio: 4 / 3.4; }
+  .qnav { grid-template-columns: repeat(6, 1fr); }
+}
+
+@media (max-width: 520px) {
+  body { font-size: 14.5px; }
+  .container { width: calc(100% - 1.6rem); }
+  .container-narrow { width: calc(100% - 1.6rem); }
+  .stats-strip { grid-template-columns: 1fr; }
+  .hero-cta .btn { width: 100%; }
+  .kpi-value { font-size: 1.35rem; }
+  .step { grid-template-columns: 1fr; }
+  .step-num { display: none; }
+  .exam-timer { font-size: .9rem; }
+  .user-chip span.uname { display: none; }
+}
+
+/* In ấn: bỏ điều hướng */
+@media print {
+  .topbar, .sidebar, #toasts, .no-print { display: none !important; }
+  .shell { grid-template-columns: 1fr; }
+  body { background: #fff; }
+  .card { box-shadow: none; }
+}
+
+/* Tôn trọng người dùng giảm chuyển động */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

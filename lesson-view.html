@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bài giảng · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/graph.js"></script>
+</head>
+<body data-page="lesson-view">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+
+    <main>
+      <div id="loading" class="container" style="padding-top:1rem">
+        <div class="skeleton" style="height:26px;width:40%;margin-bottom:1rem"></div>
+        <div class="skeleton" style="height:14px;width:70%;margin-bottom:.6rem"></div>
+        <div class="skeleton" style="height:220px"></div>
+      </div>
+
+      <div id="content" class="hidden">
+        <div class="row-between" style="margin-bottom:1rem">
+          <div>
+            <p class="small muted" id="crumb" style="margin:0 0 .3rem"></p>
+            <h1 id="lessonTitle" style="margin:0"></h1>
+            <div class="qmeta mt-1" id="lessonMeta"></div>
+          </div>
+          <div class="row">
+            <a class="btn btn-sm" href="courses.html">← Đề cương</a>
+          </div>
+        </div>
+
+        <div class="lesson-layout">
+          <article class="card">
+            <div class="card-body lesson-body" id="lessonBody"></div>
+            <div class="card-foot row-between">
+              <button class="btn btn-primary btn-sm" type="button" id="doneBtn"></button>
+              <div class="row">
+                <button class="btn btn-sm" type="button" id="prevBtn">← Bài trước</button>
+                <button class="btn btn-sm" type="button" id="nextBtn">Bài sau →</button>
+              </div>
+            </div>
+          </article>
+
+          <aside class="stack" style="position:sticky;top:84px">
+            <div class="card card-pad">
+              <div class="row-between"><h3 style="margin:0">Tiến độ khóa học</h3><span class="badge badge-brand" id="progPct">0%</span></div>
+              <div class="progress mt-2"><span id="progBar" style="width:0%"></span></div>
+              <p class="small muted mt-1" id="progText" style="margin:0"></p>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>Nội dung khóa</h3></div>
+              <div class="card-body" id="outline"></div>
+            </div>
+
+            <div class="card card-pad">
+              <h3 style="margin-top:0">Ghi chú của bạn</h3>
+              <textarea class="textarea" id="noteBox" placeholder="Ghi lại ý chính, chỗ chưa hiểu..." style="min-height:90px"></textarea>
+              <button class="btn btn-sm btn-block mt-1" type="button" id="saveNote">Lưu ghi chú</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const lessonId = Number(params.get('id') || 3);
+    let lesson = null, chapters = [], lessons = [], course = null, graph = null;
+
+    App.ready(async () => {
+      try {
+        const [ls, chs, cs] = await Promise.all([Api.list('lessons'), Api.list('chapters'), Api.list('courses')]);
+        lessons = ls; chapters = chs;
+        lesson = ls.find((l) => l.id === lessonId);
+        if (!lesson) {
+          document.getElementById('loading').innerHTML = UI.empty('Không tìm thấy bài giảng',
+            'Bài giảng có thể đã bị gỡ.', '<a class="btn btn-sm mt-2" href="courses.html">Xem đề cương</a>');
+          return;
+        }
+        course = cs.find((c) => c.id === lesson.courseId) || cs[0];
+        render();
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('content').classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('loading').innerHTML = UI.error(err.message, 'retryLesson');
+        document.getElementById('retryLesson')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    const doneKey = (id) => `cl.done.${id}`;
+    const isDone = (id) => localStorage.getItem(doneKey(id)) === '1';
+
+    function render() {
+      const ch = chapters.find((c) => c.id === lesson.chapterId);
+      document.getElementById('crumb').innerHTML =
+        `<a href="courses.html">${esc(course.title)}</a> / ${esc(ch ? ch.title : 'Chương')} / Bài`;
+      document.getElementById('lessonTitle').textContent = lesson.title;
+      document.getElementById('lessonMeta').innerHTML = `
+        <span class="badge badge-muted">${icon('clock')} ${lesson.duration} phút</span>
+        ${lesson.hasGraph ? '<span class="badge badge-brand">Có đồ thị tương tác</span>' : ''}
+        ${isDone(lesson.id) ? '<span class="badge badge-ok">Đã học</span>' : '<span class="badge badge-warn">Chưa học</span>'}`;
+
+      // Nội dung bài giảng
+      const body = document.getElementById('lessonBody');
+      let graphRendered = false;
+      const blocks = lesson.content || [];
+      body.innerHTML = (blocks.length ? blocks : [{ type: 'text', text: lesson.summary }]).map((b) => {
+        if (b.type === 'formula') return `<p class="formula">${esc(b.text)}</p>`;
+        if (b.type === 'callout') return `<div class="callout mb-0" style="margin:1rem 0">${icon('spark')} ${esc(b.text)}</div>`;
+        if (b.type === 'graph') {
+          if (graphRendered || !lesson.hasGraph) return '';
+          graphRendered = true;
+          return graphBlockHTML();
+        }
+        return `<p>${esc(b.text)}</p>`;
+      }).join('');
+
+      const fnName = lesson.graphFn || 'sin';
+      if (graphRendered) initGraph(fnName);
+      else if (lesson.hasGraph) {
+        // bài có đồ thị nhưng chưa chèn khối -> chèn cuối bài
+        body.insertAdjacentHTML('beforeend', graphBlockHTML());
+        initGraph(fnName);
+      }
+
+      // Nút đánh dấu
+      updateDoneBtn();
+
+      // Điều hướng bài trước/sau
+      const ordered = lessons.filter((l) => l.courseId === lesson.courseId);
+      ordered.sort((a, b) => (a.chapterId - b.chapterId) || (a.order - b.order));
+      const idx = ordered.findIndex((l) => l.id === lesson.id);
+      const prev = ordered[idx - 1], next = ordered[idx + 1];
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      if (prev) prevBtn.onclick = () => location.href = `lesson-view.html?id=${prev.id}`; else prevBtn.disabled = true;
+      if (next) nextBtn.onclick = () => location.href = `lesson-view.html?id=${next.id}`;
+      else { nextBtn.textContent = 'Làm bài tập →'; nextBtn.onclick = () => location.href = 'practice.html'; }
+
+      renderOutline();
+      renderProgress();
+      document.getElementById('noteBox').value = localStorage.getItem(`cl.note.${lesson.id}`) || '';
+    }
+
+    function graphBlockHTML() {
+      return `
+        <div class="card" style="margin:1.2rem 0;overflow:hidden">
+          <div class="card-head">
+            <h3 style="display:flex;align-items:center;gap:.4rem">${icon('chart')} Đồ thị tương tác</h3>
+            <span class="badge badge-brand" id="gFnLabel">f(x) = sin x</span>
+          </div>
+          <div class="card-body">
+            <div class="graph-wrap" style="aspect-ratio:16/9">
+              <canvas id="lessonCanvas"></canvas>
+              <div class="graph-tooltip">x = 0, f(x) = 0</div>
+            </div>
+            <div class="graph-legend mt-2">
+              <span class="legend-item"><span class="legend-swatch"></span> y = f(x)</span>
+              <span class="legend-item"><span class="legend-swatch gold"></span> tiếp tuyến</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:rgba(14,116,144,.5)"></span> tổng Riemann</span>
+            </div>
+            <div class="grid grid-2 mt-2" style="gap:.8rem">
+              <div class="control-row">
+                <div class="ctl-head"><span>Tiếp điểm x₀</span><output id="lx0">1.0</output></div>
+                <input type="range" id="lx0Range" min="-6" max="6" step="0.1" value="1">
+              </div>
+              <div class="control-row">
+                <div class="ctl-head"><span>Số hình chữ nhật n</span><output id="lnOut">8</output></div>
+                <input type="range" id="lnRange" min="1" max="50" value="8">
+              </div>
+            </div>
+            <div class="row" style="gap:1rem">
+              <label class="check"><input type="checkbox" id="lcTangent" checked> Tiếp tuyến</label>
+              <label class="check"><input type="checkbox" id="lcRiemann"> Tổng Riemann</label>
+              <label class="check"><input type="checkbox" id="lcArea"> Miền tích phân</label>
+            </div>
+            <div class="formula-readout mt-2" id="lReadout"></div>
+          </div>
+        </div>`;
+    }
+
+    function initGraph(fnName) {
+      const canvas = document.getElementById('lessonCanvas');
+      if (!canvas) return;
+      if (graph) graph.destroy();
+      graph = new Graph(canvas, {
+        fn: fnName, x0: 1, a: -1.5, b: 1.5, n: 8, showTangent: true,
+        onStats: (s) => {
+          document.getElementById('lReadout').innerHTML = [
+            `<span><strong>f(${s.x0.toFixed(2)})</strong> = ${s.y0.toFixed(2)}</span>`,
+            `<span><strong>f′(${s.x0.toFixed(2)})</strong> = ${s.slope === null ? '—' : s.slope.toFixed(2)}</span>`,
+            `<span><strong>Tiếp tuyến:</strong> y = ${s.slope === null ? '—' : s.slope.toFixed(2)}(x − ${s.x0.toFixed(2)}) + ${s.y0.toFixed(2)}</span>`,
+            s.riemann !== null ? `<span><strong>Σ Riemann</strong> = ${s.riemann.toFixed(3)}</span>` : '',
+            s.exact ? `<span><strong>∫ chính xác</strong> ≈ ${(Math.abs(s.exact) < 1e-9 ? 0 : s.exact).toFixed(3)}</span>` : ''
+          ].join('');
+          document.getElementById('gFnLabel').textContent = s.fnLabel;
+        }
+      });
+      const sync = () => {
+        document.getElementById('lx0').textContent = Number(document.getElementById('lx0Range').value).toFixed(1);
+        document.getElementById('lnOut').textContent = document.getElementById('lnRange').value;
+        graph.set({
+          x0: Number(document.getElementById('lx0Range').value),
+          n: Number(document.getElementById('lnRange').value),
+          showTangent: document.getElementById('lcTangent').checked,
+          showRiemann: document.getElementById('lcRiemann').checked,
+          showArea: document.getElementById('lcArea').checked
+        });
+      };
+      ['lx0Range', 'lnRange', 'lcTangent', 'lcRiemann', 'lcArea'].forEach((id) =>
+        document.getElementById(id).addEventListener('input', sync));
+      sync();
+    }
+
+    function updateDoneBtn() {
+      const btn = document.getElementById('doneBtn');
+      const done = isDone(lesson.id);
+      btn.innerHTML = done ? `${icon('check')} Đã đánh dấu học` : `${icon('check')} Đánh dấu đã học`;
+      btn.classList.toggle('btn-outline', done);
+      btn.onclick = () => {
+        localStorage.setItem(doneKey(lesson.id), done ? '0' : '1');
+        toast(done ? 'Đã bỏ đánh dấu bài học.' : 'Đã ghi nhận hoàn thành bài học.');
+        render();
+      };
+    }
+
+    function renderOutline() {
+      const box = document.getElementById('outline');
+      const chs = chapters.filter((c) => c.courseId === lesson.courseId);
+      box.innerHTML = chs.map((ch) => {
+        const ls = lessons.filter((l) => l.chapterId === ch.id).sort((a, b) => a.order - b.order);
+        if (!ls.length) return '';
+        return `
+          <div class="sb-title" style="padding:0 0 .3rem">${esc(ch.title)}</div>
+          <ul class="outline-list" style="margin-bottom:.9rem">
+            ${ls.map((l) => `<li>
+              <a href="lesson-view.html?id=${l.id}" class="${l.id === lesson.id ? 'current' : ''}">
+                <span class="idx">${isDone(l.id) ? '✓' : l.order}</span>
+                <span style="flex:1">${esc(l.title)}</span>
+                ${l.status === 'draft' ? '<span class="badge badge-muted">nháp</span>' : ''}
+              </a></li>`).join('')}
+          </ul>`;
+      }).join('');
+    }
+
+    function renderProgress() {
+      const courseLessons = lessons.filter((l) => l.courseId === lesson.courseId);
+      const done = courseLessons.filter((l) => isDone(l.id)).length;
+      const pct = Math.round((done / courseLessons.length) * 100);
+      document.getElementById('progPct').textContent = `${pct}%`;
+      document.getElementById('progBar').style.width = `${pct}%`;
+      document.getElementById('progText').textContent = `Đã học ${done}/${courseLessons.length} bài trong ${course.title}.`;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('saveNote').addEventListener('click', () => {
+        localStorage.setItem(`cl.note.${lessonId}`, document.getElementById('noteBox').value);
+        toast('Đã lưu ghi chú trên thiết bị này.');
+      });
+    });
+  </script>
+</body>
+</html>

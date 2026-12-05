@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CalculusLab – Học Giải tích trực quan</title>
+  <meta name="description" content="CalculusLab – hệ thống hỗ trợ dạy và học Toán cao cấp với đồ thị tương tác, lời giải từng bước và flashcard công thức.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/graph.js"></script>
+</head>
+<body data-page="index">
+  <div id="topbar"></div>
+
+  <main>
+    <!-- ===== Hero ===== -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1 class="mt-2">Học Giải tích bằng cách <span class="grad-text">nhìn thấy</span> nó</h1>
+          <p class="lead mt-2">
+            Giới hạn, đạo hàm, tích phân và chuỗi — được kể lại bằng đồ thị động,
+            lời giải từng bước và thẻ công thức. Dành cho sinh viên đại học,
+            có kênh riêng cho giảng viên và quản trị viên.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" id="ctaMain" href="login.html">Vào lớp học</a>
+            <a class="btn btn-lg" href="gallery.html">Xem gallery đồ thị</a>
+          </div>
+          <div class="hero-note">
+            <span class="badge badge-ok"><span class="dot"></span> Đang hoạt động</span>
+            Dữ liệu giả lập · Không cần cài đặt · Chạy trên mọi thiết bị
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <canvas class="hero-canvas" id="heroCanvas" aria-label="Minh hoạ tiếp tuyến trượt trên đồ thị hàm số"></canvas>
+          <span class="float-glyph" style="top:-4%;left:2%">∫</span>
+          <span class="float-glyph" style="top:14%;right:-2%;animation-delay:1.2s">∂</span>
+          <span class="float-glyph" style="bottom:6%;left:-3%;animation-delay:2.1s">Σ</span>
+          <span class="float-glyph" style="bottom:-2%;right:8%;animation-delay:3s">lim</span>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="stats-strip">
+          <div class="stat-box"><strong>2</strong><span>Khóa học đang mở</span></div>
+          <div class="stat-box"><strong>10</strong><span>Bài giảng tương tác</span></div>
+          <div class="stat-box"><strong>3</strong><span>Cách học trực quan</span></div>
+          <div class="stat-box"><strong>3</strong><span>Vai trò người dùng</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 3 cách học trực quan (mục 11) ===== -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Điểm nhấn sáng tạo · mục 11</p>
+          <h2>Ba cách truyền đạt kiến thức trực quan</h2>
+          <p>Không chỉ đọc công thức — người học kéo, bấm và tự kiểm chứng từng bước lập luận.</p>
+        </div>
+
+        <div class="grid grid-3">
+          <article class="card card-hover feature-card">
+            <div class="feature-ic">∫</div>
+            <h3>Đồ thị hàm số động</h3>
+            <p>Vẽ y = f(x), tiếp tuyến và miền tích phân trên Canvas. Kéo điểm x₀ để thấy đạo hàm là hệ số góc tiếp tuyến; tăng số hình chữ nhật để tổng Riemann hội tụ về tích phân.</p>
+            <a class="link-more" href="gallery.html">Mở gallery đồ thị →</a>
+          </article>
+
+          <article class="card card-hover feature-card">
+            <div class="feature-ic">⟶</div>
+            <h3>Lời giải từng bước</h3>
+            <p>Mỗi bài tự luận được tách thành các bước lập luận. Bấm Tiếp/Lùi để đi qua từng bước, bước đang xem được tô sáng kèm công thức.</p>
+            <a class="link-more" href="practice.html">Xem bài luyện tập →</a>
+          </article>
+
+          <article class="card card-hover feature-card">
+            <div class="feature-ic">⇄</div>
+            <h3>Flashcard công thức</h3>
+            <p>Thẻ hai mặt: mặt trước là công thức, mặt sau là ví dụ áp dụng. Lật thẻ, đánh dấu đã thuộc và làm câu đố nhanh cuối kỳ.</p>
+            <a class="link-more" href="flashcards.html">Ôn tập flashcard →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Bài giảng nổi bật ===== -->
+    <section class="section" style="padding-top:0">
+      <div class="container">
+        <div class="row-between" style="margin-bottom:1rem">
+          <div>
+            <p class="eyebrow">Học liệu mẫu</p>
+            <h2 style="margin:0">Bài giảng mới nhất</h2>
+          </div>
+          <a class="btn btn-sm" href="courses.html">Tất cả khóa học →</a>
+        </div>
+        <div class="grid grid-3" id="featuredLessons">
+          <div class="skeleton card-sk"></div>
+          <div class="skeleton card-sk"></div>
+          <div class="skeleton card-sk"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== CTA ===== -->
+    <section class="container">
+      <div class="cta-band">
+        <div>
+          <h2>Sẵn sàng học thử?</h2>
+          <p>Đăng nhập bằng một trong ba tài khoản demo: sinh viên, giảng viên hoặc quản trị viên.</p>
+        </div>
+        <div class="row">
+          <a class="btn" href="login.html">Đăng nhập demo</a>
+          <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.5)" href="register.html">Tạo tài khoản</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer"></div>
+
+  <script>
+    Graph.hero(document.getElementById('heroCanvas'));
+
+    App.ready(async () => {
+      // Nút CTA đổi đích nếu đã đăng nhập
+      const user = Auth.user();
+      const cta = document.getElementById('ctaMain');
+      if (user) {
+        cta.href = Auth.home(user.role);
+        cta.textContent = 'Vào lớp học ngay';
+      }
+
+      // 3 bài giảng đã xuất bản
+      try {
+        const lessons = await Api.list('lessons');
+        const box = document.getElementById('featuredLessons');
+        const featured = lessons.filter((l) => l.status === 'published').slice(0, 3);
+        if (!featured.length) {
+          box.innerHTML = UI.empty('Chưa có bài giảng', 'Bài giảng sẽ hiện ở đây khi được xuất bản.');
+          return;
+        }
+        box.innerHTML = featured.map((l) => `
+          <a class="card card-hover" href="lesson-view.html?id=${l.id}" style="text-decoration:none;color:inherit;padding:1.1rem">
+            <div class="row-between">
+              <span class="badge badge-brand">${esc(l.hasGraph ? 'Đồ thị động' : 'Bài đọc')}</span>
+              <span class="small muted">${l.duration} phút</span>
+            </div>
+            <h3 class="mt-2" style="margin-bottom:.25rem">${esc(l.title)}</h3>
+            <p class="small muted" style="margin:0">${esc(l.summary)}</p>
+            <div class="row mt-2 small" style="color:var(--brand);font-weight:700">Học ngay ${icon('arrow')}</div>
+          </a>`).join('');
+      } catch (err) {
+        document.getElementById('featuredLessons').innerHTML = UI.error(err.message, 'retryFeatured');
+      }
+    });
+  </script>
+</body>
+</html>

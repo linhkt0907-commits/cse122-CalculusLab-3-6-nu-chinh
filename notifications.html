@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thông báo · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="notifications">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Tài khoản</p>
+          <h1>Thông báo</h1>
+          <p>Cập nhật bài tập, kết quả chấm bài và thông tin hệ thống.</p>
+        </div>
+        <button class="btn btn-sm" type="button" id="markAll">Đánh dấu tất cả đã đọc</button>
+      </div>
+
+      <div class="row mb-2" id="tabs">
+        <button class="chip active" type="button" data-tab="all">Tất cả</button>
+        <button class="chip" type="button" data-tab="unread">Chưa đọc</button>
+        <button class="chip" type="button" data-tab="read">Đã đọc</button>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden" id="notifCard">
+        <div class="skeleton" style="height:220px"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const TYPE_ICON = { assignment: 'clip', grading: 'check', system: 'gear', submission: 'file', user: 'users' };
+    let items = [];
+    let tab = 'all';
+
+    App.ready(async () => {
+      try {
+        const user = Auth.user();
+        const all = await Api.list('notifications');
+        items = all.filter((n) => n.role === user.role || n.role === 'all');
+        render();
+      } catch (err) {
+        document.getElementById('notifCard').innerHTML = UI.error(err.message, 'retryNotif');
+        document.getElementById('retryNotif')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function render() {
+      const list = items.filter((n) => tab === 'all' || (tab === 'unread' ? !n.read : n.read));
+      const box = document.getElementById('notifCard');
+      if (!list.length) {
+        box.innerHTML = UI.empty(tab === 'unread' ? 'Không còn thông báo chưa đọc' : 'Không có thông báo nào',
+          'Bạn đã xem hết các cập nhật.');
+        return;
+      }
+      box.innerHTML = `<div class="list">${list.map((n) => `
+        <div class="list-item li-click ${n.read ? '' : 'unread'}" data-id="${n.id}" role="button" tabindex="0">
+          <div class="li-ic">${icon(TYPE_ICON[n.type] || 'bell')}</div>
+          <div style="min-width:0;flex:1">
+            <h4>${esc(n.title)}${n.read ? '' : ' <span class="badge badge-brand" style="margin-left:.3rem">Mới</span>'}</h4>
+            <p>${esc(n.text)}</p>
+          </div>
+          <span class="li-time">${esc(n.time)}</span>
+        </div>`).join('')}</div>`;
+
+      box.querySelectorAll('[data-id]').forEach((el) => {
+        const open = () => markRead(Number(el.dataset.id));
+        el.addEventListener('click', open);
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    }
+
+    async function markRead(id) {
+      const n = items.find((x) => x.id === id);
+      if (n.read) return;
+      await Api.update('notifications', id, { read: true });
+      n.read = true;
+      render();
+      syncBell();
+    }
+
+    async function markAllRead() {
+      const unread = items.filter((n) => !n.read);
+      if (!unread.length) return toast('Tất cả thông báo đã được đọc.', 'warn');
+      await Promise.all(unread.map((n) => Api.update('notifications', n.id, { read: true })));
+      unread.forEach((n) => { n.read = true; });
+      render();
+      syncBell();
+      toast(`Đã đánh dấu ${unread.length} thông báo là đã đọc.`);
+    }
+
+    function syncBell() {
+      const link = document.querySelector('#topbar a[href="notifications.html"]');
+      if (!link) return;
+      const old = link.querySelector(':scope > span');
+      if (old) old.remove();
+      const unread = items.filter((n) => !n.read).length;
+      if (unread) {
+        link.insertAdjacentHTML('beforeend',
+          `<span style="position:absolute;top:-4px;right:-4px;background:var(--danger);color:#fff;font-size:.64rem;font-weight:800;border-radius:99px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 3px">${unread}</span>`);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        tab = b.dataset.tab;
+        document.querySelectorAll('#tabs .chip').forEach((c) => c.classList.toggle('active', c === b));
+        render();
+      });
+      document.getElementById('markAll').addEventListener('click', markAllRead);
+    });
+  </script>
+</body>
+</html>

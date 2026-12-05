@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng ký · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="register">
+  <div class="auth-shell">
+    <aside class="auth-art">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">∫</span>
+      </a>
+      <div class="glyph-bg" aria-hidden="true">
+        <span style="top:22%;left:16%;font-size:3rem">Σ</span>
+        <span style="top:66%;left:62%;font-size:2.6rem;animation-delay:1.6s">∫</span>
+        <span style="top:80%;left:26%;font-size:2rem;animation-delay:2.8s">Δx</span>
+      </div>
+      <div>
+        <h2>Tạo tài khoản để bắt đầu học.</h2>
+        <p>Sinh viên đăng ký để học bài và làm bài tập. Giảng viên đăng ký để dựng học liệu — tài khoản sẽ được quản trị viên duyệt.</p>
+      </div>
+      <p class="small" style="opacity:.7">© 2026 CalculusLab · Dữ liệu giả lập cho mục đích trình diễn.</p>
+    </aside>
+
+    <main class="auth-form">
+      <div class="auth-card">
+        <h1>Đăng ký</h1>
+        <p class="muted small">Điền thông tin bên dưới. Tài khoản mới ở trạng thái “Chờ duyệt”.</p>
+
+        <div id="regError" class="alert alert-danger hidden" role="alert"></div>
+
+        <form id="regForm" novalidate>
+          <div class="field" id="fName">
+            <label for="name">Họ và tên</label>
+            <input class="input" id="name" type="text" placeholder="Nguyễn Văn A">
+            <span class="error-text">Vui lòng nhập ít nhất 3 ký tự.</span>
+          </div>
+          <div class="field" id="fEmail">
+            <label for="email">Email</label>
+            <input class="input" id="email" type="email" placeholder="ten@student.edu.vn">
+            <span class="error-text">Email không hợp lệ.</span>
+          </div>
+          <div class="grid grid-2" style="gap:.8rem">
+            <div class="field" id="fCode">
+              <label for="code">Mã số</label>
+              <input class="input" id="code" type="text" placeholder="MSSV / MSCB">
+              <span class="error-text">Nhập mã số (≥ 5 ký tự).</span>
+            </div>
+            <div class="field">
+              <label for="role">Vai trò</label>
+              <select class="select" id="role">
+                <option value="student">Sinh viên</option>
+                <option value="teacher">Giảng viên</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" id="fPass">
+            <label for="password">Mật khẩu</label>
+            <input class="input" id="password" type="password" placeholder="Tối thiểu 6 ký tự">
+            <span class="error-text">Mật khẩu tối thiểu 6 ký tự.</span>
+          </div>
+          <div class="field" id="fConfirm">
+            <label for="confirm">Xác nhận mật khẩu</label>
+            <input class="input" id="confirm" type="password" placeholder="Nhập lại mật khẩu">
+            <span class="error-text">Mật khẩu nhập lại không khớp.</span>
+          </div>
+          <div class="field" id="fAgree">
+            <label class="check"><input type="checkbox" id="agree"> Tôi đồng ý với điều khoản sử dụng và chính sách dữ liệu của lớp học.</label>
+            <span class="error-text">Bạn cần đồng ý để tiếp tục.</span>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" type="submit" id="regBtn">Tạo tài khoản</button>
+        </form>
+        <p class="small center mt-2">Đã có tài khoản? <a href="login.html">Đăng nhập</a></p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const form = document.getElementById('regForm');
+    const errBox = document.getElementById('regError');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = (id) => document.getElementById(id).value.trim();
+      const name = v('name'), email = v('email'), code = v('code');
+      const role = document.getElementById('role').value;
+      const pass = document.getElementById('password').value;
+      const confirm = document.getElementById('confirm').value;
+      const agree = document.getElementById('agree').checked;
+
+      const checks = {
+        fName: name.length >= 3,
+        fEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+        fCode: code.length >= 5,
+        fPass: pass.length >= 6,
+        fConfirm: confirm === pass && confirm.length >= 6,
+        fAgree: agree
+      };
+      let ok = true;
+      Object.entries(checks).forEach(([id, pass_]) => {
+        document.getElementById(id).classList.toggle('invalid', !pass_);
+        if (!pass_) ok = false;
+      });
+      if (!ok) return;
+
+      const db = Store.load();
+      if (db.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+        errBox.innerHTML = `${icon('alert')}<div>Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.</div>`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+      errBox.classList.add('hidden');
+
+      const btn = document.getElementById('regBtn');
+      btn.disabled = true;
+      btn.textContent = 'Đang tạo tài khoản...';
+      await Api.add('users', {
+        name, email, password: pass, role, code,
+        status: 'pending',
+        joinedAt: new Date().toISOString().slice(0, 10),
+        lastLogin: '—'
+      });
+
+      document.querySelector('.auth-card').innerHTML = `
+        <div class="center">
+          <div class="feature-ic" style="margin:0 auto 1rem">${icon('check')}</div>
+          <h1>Đăng ký thành công</h1>
+          <p class="muted">Tài khoản <strong>${esc(email)}</strong> đã được tạo ở trạng thái
+          <span class="badge badge-warn">Chờ duyệt</span>.</p>
+          <p class="small muted">Quản trị viên sẽ duyệt trong mục Quản lý tài khoản.
+          Sau khi được duyệt, bạn có thể đăng nhập và bắt đầu học.</p>
+          <div class="stack mt-3">
+            <a class="btn btn-primary btn-block" href="login.html">Về trang đăng nhập</a>
+            <a class="btn btn-block" href="index.html">Về trang chủ</a>
+          </div>
+        </div>`;
+      toast('Đã gửi yêu cầu tạo tài khoản.');
+    });
+  </script>
+</body>
+</html>

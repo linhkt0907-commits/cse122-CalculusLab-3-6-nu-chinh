@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khóa học &amp; chương · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="admin-courses">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Quản trị · Đào tạo</p>
+          <h1>Khóa học &amp; chương</h1>
+          <p>Quản lý khóa học, cấu trúc chương và trạng thái mở/lưu trữ.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" id="createBtn">+ Thêm khóa học</button>
+      </div>
+
+      <div class="row mb-2" id="tabs">
+        <button class="chip active" type="button" data-tab="all">Tất cả</button>
+        <button class="chip" type="button" data-tab="active">Đang mở</button>
+        <button class="chip" type="button" data-tab="archived">Lưu trữ</button>
+      </div>
+
+      <div id="courseList"><div class="skeleton card-sk" style="height:180px"></div></div>
+    </main>
+  </div>
+
+  <!-- Modal khóa học -->
+  <div class="modal-backdrop" id="formModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h3 id="modalTitle">Thêm khóa học</h3>
+        <button class="icon-btn" type="button" data-close="formModal" aria-label="Đóng">✕</button></div>
+      <div class="modal-body">
+        <div class="field" id="fTitle">
+          <label for="cTitle">Tên khóa học</label>
+          <input class="input" id="cTitle" placeholder="VD: Giải tích 3">
+          <span class="error-text">Tên tối thiểu 5 ký tự.</span>
+        </div>
+        <div class="grid grid-2" style="gap:.8rem">
+          <div class="field" id="fCode">
+            <label for="cCode">Mã môn</label>
+            <input class="input" id="cCode" placeholder="VD: MAT103">
+            <span class="error-text">Nhập mã môn.</span>
+          </div>
+          <div class="field">
+            <label for="cSemester">Học kỳ</label>
+            <input class="input" id="cSemester" placeholder="Học kỳ I · 2026–2027">
+          </div>
+        </div>
+        <div class="field mb-2">
+          <label for="cDesc">Mô tả</label>
+          <textarea class="textarea" id="cDesc" rows="3" placeholder="Tóm tắt nội dung khóa học..."></textarea>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="cStatus">Trạng thái</label>
+          <select class="select" id="cStatus">
+            <option value="active">Đang mở</option>
+            <option value="archived">Lưu trữ</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="formModal">Hủy</button>
+        <button class="btn btn-primary" type="button" id="modalSave">Lưu khóa học</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal chương -->
+  <div class="modal-backdrop" id="chapterModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h3 id="chapterTitle">Chương</h3>
+        <button class="icon-btn" type="button" data-close="chapterModal" aria-label="Đóng">✕</button></div>
+      <div class="modal-body">
+        <div id="chapterList"></div>
+        <div class="divider"></div>
+        <div class="row">
+          <input class="input" id="newChapter" placeholder="Tên chương mới..." style="flex:1">
+          <button class="btn btn-primary btn-sm" type="button" id="addChapterBtn">Thêm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let courses = [], chapters = [], lessons = [];
+    let tab = 'all', editingId = null, chapterCourseId = null;
+
+    App.ready(async () => {
+      try {
+        [courses, chapters, lessons] = await Promise.all([Api.list('courses'), Api.list('chapters'), Api.list('lessons')]);
+        render();
+      } catch (err) {
+        document.getElementById('courseList').innerHTML = UI.error(err.message, 'retryCourses');
+        document.getElementById('retryCourses')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function render() {
+      const list = courses.filter((c) => tab === 'all' || c.status === tab);
+      const box = document.getElementById('courseList');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Chưa có khóa học nào', 'Bấm "Thêm khóa học" để bắt đầu.');
+        return;
+      }
+      box.innerHTML = `<div class="grid grid-2">${list.map((c) => {
+        const chs = chapters.filter((ch) => ch.courseId === c.id).sort((a, b) => a.order - b.order);
+        const ls = lessons.filter((l) => l.courseId === c.id);
+        return `<div class="card" style="padding:1.1rem 1.2rem;box-shadow:none;border:1px solid var(--line)">
+          <div class="media mb-2">
+            <div class="media-ic" style="font-size:1.35rem;font-family:var(--fm)">${esc(c.icon || '∫')}</div>
+            <div style="min-width:0;flex:1">
+              <div class="row" style="gap:.5rem"><span class="chip chip-soft">${esc(c.code)}</span>${statusBadge('course', c.status)}</div>
+              <h3 style="margin:.35rem 0 .1rem;font-size:1.02rem">${esc(c.title)}</h3>
+              <p class="small muted" style="margin:0">${esc(c.semester)}</p>
+            </div>
+          </div>
+          <p class="small muted" style="margin:0 0 .8rem">${esc(c.description || '')}</p>
+          <div class="row small muted mb-2" style="gap:1rem">
+            <span><strong>${chs.length}</strong> chương</span>
+            <span><strong>${ls.length}</strong> bài giảng</span>
+            <span><strong>${ls.filter((l) => l.status === 'published').length}</strong> đã xuất bản</span>
+          </div>
+          <div class="row" style="justify-content:space-between">
+            <button class="btn btn-sm" type="button" data-chapters="${c.id}">${icon('layers')} Chương</button>
+            <div class="row" style="gap:.3rem">
+              <button class="btn btn-sm btn-ghost" type="button" data-edit="${c.id}" title="Sửa">${icon('edit')}</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-archive="${c.id}" title="${c.status === 'archived' ? 'Mở lại' : 'Lưu trữ'}">${icon(c.status === 'archived' ? 'play' : 'file')}</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-del="${c.id}" title="Xóa">${icon('trash')}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+
+      box.querySelectorAll('[data-chapters]').forEach((b) => b.addEventListener('click', () => openChapters(Number(b.dataset.chapters))));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
+      box.querySelectorAll('[data-archive]').forEach((b) => b.addEventListener('click', () => toggleArchive(Number(b.dataset.archive))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeCourse(Number(b.dataset.del))));
+    }
+
+    function openCreate() {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = 'Thêm khóa học';
+      ['cTitle', 'cCode', 'cSemester', 'cDesc'].forEach((id) => { document.getElementById(id).value = ''; });
+      document.getElementById('cStatus').value = 'active';
+      ['fTitle', 'fCode'].forEach((id) => document.getElementById(id).classList.remove('invalid'));
+      Modal.open('formModal');
+    }
+
+    function openEdit(id) {
+      const c = courses.find((x) => x.id === id);
+      editingId = id;
+      document.getElementById('modalTitle').textContent = 'Sửa khóa học';
+      document.getElementById('cTitle').value = c.title;
+      document.getElementById('cCode').value = c.code;
+      document.getElementById('cSemester').value = c.semester;
+      document.getElementById('cDesc').value = c.description || '';
+      document.getElementById('cStatus').value = c.status;
+      ['fTitle', 'fCode'].forEach((e) => document.getElementById(e).classList.remove('invalid'));
+      Modal.open('formModal');
+    }
+
+    async function saveCourse() {
+      const title = document.getElementById('cTitle').value.trim();
+      const code = document.getElementById('cCode').value.trim();
+      document.getElementById('fTitle').classList.toggle('invalid', title.length < 5);
+      document.getElementById('fCode').classList.toggle('invalid', !code);
+      if (title.length < 5 || !code) return;
+
+      const payload = {
+        title, code,
+        semester: document.getElementById('cSemester').value.trim() || 'Học kỳ I · 2026–2027',
+        description: document.getElementById('cDesc').value.trim(),
+        status: document.getElementById('cStatus').value
+      };
+
+      const btn = document.getElementById('modalSave');
+      btn.disabled = true;
+      try {
+        if (editingId) {
+          const updated = await Api.update('courses', editingId, payload);
+          courses[courses.findIndex((c) => c.id === editingId)] = updated;
+          toast('Đã cập nhật khóa học.');
+        } else {
+          const created = await Api.add('courses', { ...payload, icon: '∫', lessonCount: 0, studentCount: 0, chapters: 0 });
+          courses.unshift(created);
+          toast('Đã thêm khóa học mới.');
+        }
+        Modal.close('formModal');
+        render();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function toggleArchive(id) {
+      const c = courses.find((x) => x.id === id);
+      const next = c.status === 'archived' ? 'active' : 'archived';
+      await Api.update('courses', id, { status: next });
+      c.status = next;
+      render();
+      toast(next === 'archived' ? 'Đã chuyển khóa học sang lưu trữ.' : 'Đã mở lại khóa học.', 'warn');
+    }
+
+    function removeCourse(id) {
+      const c = courses.find((x) => x.id === id);
+      Confirm.ask(`Xóa khóa học "${c.title}" cùng toàn bộ chương của nó?`, async () => {
+        const chs = chapters.filter((ch) => ch.courseId === id);
+        for (const ch of chs) await Api.remove('chapters', ch.id);
+        await Api.remove('courses', id);
+        courses = courses.filter((x) => x.id !== id);
+        chapters = chapters.filter((ch) => ch.courseId !== id);
+        render();
+        toast('Đã xóa khóa học.', 'warn');
+      }, { title: 'Xóa khóa học', okText: 'Xóa', danger: true });
+    }
+
+    /* ---------- Chương ---------- */
+    function openChapters(courseId) {
+      chapterCourseId = courseId;
+      const c = courses.find((x) => x.id === courseId);
+      document.getElementById('chapterTitle').textContent = `Chương · ${c.title}`;
+      document.getElementById('newChapter').value = '';
+      renderChapters();
+      Modal.open('chapterModal');
+    }
+
+    function renderChapters() {
+      const list = chapters.filter((ch) => ch.courseId === chapterCourseId).sort((a, b) => a.order - b.order);
+      const box = document.getElementById('chapterList');
+      box.innerHTML = list.length ? list.map((ch, i) => `
+        <div class="row mb-2" style="gap:.5rem;flex-wrap:nowrap">
+          <span class="badge badge-muted">${i + 1}</span>
+          <input class="input" data-ch-title="${ch.id}" value="${esc(ch.title)}" style="flex:1" aria-label="Tên chương">
+          <button class="btn btn-sm btn-ghost" type="button" data-ch-save="${ch.id}" title="Lưu tên">${icon('check')}</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-ch-del="${ch.id}" title="Xóa chương">${icon('trash')}</button>
+        </div>`).join('') : '<p class="small muted">Khóa học chưa có chương nào.</p>';
+
+      box.querySelectorAll('[data-ch-save]').forEach((b) => b.addEventListener('click', () => renameChapter(Number(b.dataset.chSave))));
+      box.querySelectorAll('[data-ch-title]').forEach((inp) => inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') renameChapter(Number(inp.dataset.chTitle));
+      }));
+      box.querySelectorAll('[data-ch-del]').forEach((b) => b.addEventListener('click', () => removeChapter(Number(b.dataset.chDel))));
+    }
+
+    async function renameChapter(id) {
+      const ch = chapters.find((x) => x.id === id);
+      const input = document.querySelector(`[data-ch-title="${id}"]`);
+      const val = input.value.trim();
+      if (!val) return toast('Tên chương không được để trống.', 'danger');
+      await Api.update('chapters', id, { title: val });
+      ch.title = val;
+      toast('Đã đổi tên chương.');
+    }
+
+    async function addChapter() {
+      const input = document.getElementById('newChapter');
+      const title = input.value.trim();
+      if (!title) return toast('Nhập tên chương trước đã.', 'warn');
+      const order = Math.max(0, ...chapters.filter((c) => c.courseId === chapterCourseId).map((c) => c.order)) + 1;
+      const created = await Api.add('chapters', { courseId: chapterCourseId, title, order });
+      chapters.push(created);
+      input.value = '';
+      renderChapters();
+      render();
+      toast('Đã thêm chương mới.');
+    }
+
+    function removeChapter(id) {
+      const ch = chapters.find((x) => x.id === id);
+      const count = lessons.filter((l) => l.chapterId === id).length;
+      Confirm.ask(`Xóa chương "${ch.title}"${count ? ` (${count} bài giảng đang thuộc chương này)` : ''}?`, async () => {
+        await Api.remove('chapters', id);
+        chapters = chapters.filter((x) => x.id !== id);
+        renderChapters();
+        render();
+        toast('Đã xóa chương.', 'warn');
+      }, { title: 'Xóa chương', okText: 'Xóa', danger: true });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('createBtn').addEventListener('click', openCreate);
+      document.getElementById('modalSave').addEventListener('click', saveCourse);
+      document.getElementById('addChapterBtn').addEventListener('click', addChapter);
+      document.getElementById('newChapter').addEventListener('keydown', (e) => { if (e.key === 'Enter') addChapter(); });
+      document.getElementById('tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        tab = b.dataset.tab;
+        document.querySelectorAll('#tabs .chip').forEach((c) => c.classList.toggle('active', c === b));
+        render();
+      });
+    });
+  </script>
+</body>
+</html>

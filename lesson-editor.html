@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soạn bài giảng · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/graph.js"></script>
+</head>
+<body data-page="lesson-editor">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Giảng viên · Học liệu</p>
+          <h1>Soạn bài giảng</h1>
+          <p>Viết nội dung, nhúng đồ thị tương tác và xuất bản cho sinh viên.</p>
+        </div>
+        <button class="btn btn-sm" type="button" id="newBtn">+ Soạn bài mới</button>
+      </div>
+
+      <div class="split" style="max-width:1120px">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head">
+              <h3 id="formTitle">Tạo bài giảng mới</h3>
+              <span class="badge badge-muted" id="modeBadge">Tạo mới</span>
+            </div>
+            <div class="card-body">
+              <div class="field" id="fTitle">
+                <label for="title">Tiêu đề bài giảng</label>
+                <input class="input" id="title" placeholder="VD: Đạo hàm của hàm hợp">
+                <span class="error-text">Tiêu đề tối thiểu 5 ký tự.</span>
+              </div>
+              <div class="grid grid-2" style="gap:.8rem">
+                <div class="field">
+                  <label for="chapter">Chương</label>
+                  <select class="select" id="chapter"></select>
+                </div>
+                <div class="field">
+                  <label for="status">Trạng thái</label>
+                  <select class="select" id="status">
+                    <option value="draft">Bản nháp</option>
+                    <option value="published">Xuất bản</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="summary">Mô tả ngắn</label>
+                <input class="input" id="summary" placeholder="1 câu tóm tắt nội dung bài">
+              </div>
+              <div class="field">
+                <label for="body">Nội dung bài giảng</label>
+                <textarea class="textarea" id="body" placeholder="Nhập đoạn văn giải thích (demo rút gọn 1 khối văn bản)."></textarea>
+                <span class="hint">Bản demo lưu 1 khối văn bản; khối công thức và đồ thị được bật bên dưới.</span>
+              </div>
+              <div class="card card-pad" style="background:var(--surface-2)">
+                <label class="check" style="font-weight:650">
+                  <input type="checkbox" id="hasGraph"> Nhúng đồ thị tương tác vào bài
+                </label>
+                <div class="field mt-2" id="graphField" style="margin-bottom:0">
+                  <label for="graphFn">Hàm số minh hoạ</label>
+                  <select class="select" id="graphFn">
+                    <option value="sin">f(x) = sin x</option>
+                    <option value="quadratic">f(x) = x²</option>
+                    <option value="cubic">f(x) = x³ − 3x</option>
+                    <option value="exp">f(x) = eˣ</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row mt-3">
+                <button class="btn btn-primary" type="button" id="saveBtn">Lưu bài giảng</button>
+                <button class="btn" type="button" id="cancelBtn">Hủy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Danh sách bài giảng</h3>
+              <div class="toolbar">
+                <select class="select" id="filterStatus" style="min-width:130px">
+                  <option value="all">Mọi trạng thái</option>
+                  <option value="published">Đã xuất bản</option>
+                  <option value="draft">Bản nháp</option>
+                </select>
+              </div>
+            </div>
+            <div id="lessonTable"></div>
+          </div>
+        </div>
+
+        <div class="card" style="position:sticky;top:84px">
+          <div class="card-head"><h3>Xem trước</h3><span class="badge badge-brand">Trực tiếp</span></div>
+          <div class="card-body">
+            <h3 id="previewTitle" style="margin-bottom:.2rem">Tiêu đề bài giảng</h3>
+            <div class="qmeta" id="previewMeta"><span class="badge badge-muted">Chưa chọn chương</span></div>
+            <p class="small muted mt-2" id="previewSummary">Mô tả ngắn sẽ hiện ở đây.</p>
+            <div class="graph-wrap" id="previewGraphWrap" style="aspect-ratio:16/10">
+              <canvas id="previewCanvas"></canvas>
+              <div class="graph-tooltip">x = 0, f(x) = 0</div>
+            </div>
+            <div class="formula-readout mt-2" id="previewReadout"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let lessons = [], chapters = [], courses = [];
+    let editingId = null;
+    let graph = null;
+
+    App.ready(async () => {
+      try {
+        [lessons, chapters, courses] = await Promise.all([Api.list('lessons'), Api.list('chapters'), Api.list('courses')]);
+        document.getElementById('chapter').innerHTML = chapters.map((ch) => {
+          const c = courses.find((x) => x.id === ch.courseId);
+          return `<option value="${ch.id}">${esc(c ? c.title + ' · ' : '')}${esc(ch.title)}</option>`;
+        }).join('');
+        renderTable();
+        resetForm();
+        initPreview();
+      } catch (err) {
+        document.getElementById('lessonTable').innerHTML = UI.error(err.message, 'retryEditor');
+        document.getElementById('retryEditor')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function initPreview() {
+      graph = new Graph(document.getElementById('previewCanvas'), {
+        fn: 'sin', x0: 1.2, showTangent: true,
+        onStats: (s) => {
+          document.getElementById('previewReadout').innerHTML =
+            `<span><strong>f(x₀)</strong> = ${s.y0.toFixed(2)}</span><span><strong>f′(x₀)</strong> = ${s.slope.toFixed(2)}</span>`;
+        }
+      });
+      syncPreview();
+    }
+
+    function syncPreview() {
+      const title = document.getElementById('title').value.trim();
+      const summary = document.getElementById('summary').value.trim();
+      const chId = Number(document.getElementById('chapter').value);
+      const ch = chapters.find((c) => c.id === chId);
+      const st = document.getElementById('status').value;
+      document.getElementById('previewTitle').textContent = title || 'Tiêu đề bài giảng';
+      document.getElementById('previewSummary').textContent = summary || 'Mô tả ngắn sẽ hiện ở đây.';
+      document.getElementById('previewMeta').innerHTML =
+        `<span class="badge badge-muted">${esc(ch ? ch.title : 'Chưa chọn chương')}</span> ${statusBadge('lesson', st)}`;
+      document.getElementById('previewGraphWrap').style.display = document.getElementById('hasGraph').checked ? '' : 'none';
+      document.getElementById('graphField').classList.toggle('hidden', !document.getElementById('hasGraph').checked);
+      if (graph) graph.set({ fn: document.getElementById('graphFn').value });
+    }
+
+    function renderTable() {
+      const f = document.getElementById('filterStatus').value;
+      const list = lessons.filter((l) => f === 'all' || l.status === f);
+      const box = document.getElementById('lessonTable');
+      if (!list.length) {
+        box.innerHTML = UI.empty('Chưa có bài giảng', 'Bấm “Soạn bài mới” để tạo bài đầu tiên.');
+        return;
+      }
+      box.innerHTML = `
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Bài giảng</th><th>Chương</th><th>Đồ thị</th><th>Trạng thái</th><th style="text-align:right">Hành động</th></tr></thead>
+          <tbody>
+            ${list.map((l) => {
+              const ch = chapters.find((c) => c.id === l.chapterId);
+              return `<tr>
+                <td><strong>${esc(l.title)}</strong><div class="small muted">${l.duration} phút</div></td>
+                <td class="small">${esc(ch ? ch.title : '—')}</td>
+                <td>${l.hasGraph ? '<span class="badge badge-brand">Có</span>' : '<span class="badge badge-muted">Không</span>'}</td>
+                <td>${statusBadge('lesson', l.status)}</td>
+                <td style="text-align:right;white-space:nowrap">
+                  <button class="btn btn-sm btn-ghost" type="button" data-edit="${l.id}" title="Sửa">${icon('edit')}</button>
+                  <button class="btn btn-sm btn-ghost" type="button" data-toggle="${l.id}" title="${l.status === 'published' ? 'Chuyển về nháp' : 'Xuất bản'}">
+                    ${l.status === 'published' ? icon('lock') : icon('check')}
+                  </button>
+                  <button class="btn btn-sm btn-ghost" type="button" data-del="${l.id}" title="Xóa">${icon('trash')}</button>
+                </td></tr>`;
+            }).join('')}
+          </tbody>
+        </table></div>`;
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editLesson(Number(b.dataset.edit))));
+      box.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => togglePublish(Number(b.dataset.toggle))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeLesson(Number(b.dataset.del))));
+    }
+
+    function editLesson(id) {
+      const l = lessons.find((x) => x.id === id);
+      if (!l) return;
+      editingId = id;
+      document.getElementById('title').value = l.title;
+      document.getElementById('chapter').value = l.chapterId;
+      document.getElementById('status').value = l.status;
+      document.getElementById('summary').value = l.summary;
+      const textBlock = (l.content || []).find((b) => b.type === 'text');
+      document.getElementById('body').value = textBlock ? textBlock.text : '';
+      document.getElementById('hasGraph').checked = !!l.hasGraph;
+      document.getElementById('graphFn').value = l.graphFn || 'sin';
+      document.getElementById('formTitle').textContent = `Sửa: ${l.title}`;
+      document.getElementById('modeBadge').textContent = 'Đang sửa';
+      document.getElementById('modeBadge').className = 'badge badge-warn';
+      syncPreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      editingId = null;
+      document.getElementById('title').value = '';
+      document.getElementById('summary').value = '';
+      document.getElementById('body').value = '';
+      document.getElementById('status').value = 'draft';
+      document.getElementById('hasGraph').checked = false;
+      document.getElementById('graphFn').value = 'sin';
+      document.getElementById('chapter').selectedIndex = 0;
+      document.getElementById('formTitle').textContent = 'Tạo bài giảng mới';
+      document.getElementById('modeBadge').textContent = 'Tạo mới';
+      document.getElementById('modeBadge').className = 'badge badge-muted';
+      document.getElementById('fTitle').classList.remove('invalid');
+      syncPreview();
+    }
+
+    async function save() {
+      const title = document.getElementById('title').value.trim();
+      if (title.length < 5) {
+        document.getElementById('fTitle').classList.add('invalid');
+        document.getElementById('title').focus();
+        return;
+      }
+      document.getElementById('fTitle').classList.remove('invalid');
+
+      const hasGraph = document.getElementById('hasGraph').checked;
+      const bodyText = document.getElementById('body').value.trim();
+      const payload = {
+        title,
+        chapterId: Number(document.getElementById('chapter').value),
+        courseId: 1,
+        status: document.getElementById('status').value,
+        summary: document.getElementById('summary').value.trim() || 'Bài giảng chưa có mô tả.',
+        hasGraph,
+        graphFn: document.getElementById('graphFn').value,
+        duration: 20,
+        content: [
+          { type: 'text', text: bodyText || 'Nội dung đang được biên soạn.' },
+          ...(hasGraph ? [{ type: 'graph' }] : [])
+        ]
+      };
+
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      try {
+        if (editingId) {
+          const updated = await Api.update('lessons', editingId, payload);
+          lessons[lessons.findIndex((l) => l.id === editingId)] = updated;
+          toast('Đã cập nhật bài giảng.');
+        } else {
+          const created = await Api.add('lessons', { ...payload, order: 99 });
+          lessons.unshift(created);
+          toast('Đã tạo bài giảng mới.');
+        }
+        renderTable();
+        resetForm();
+      } catch (err) {
+        toast(err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function togglePublish(id) {
+      const l = lessons.find((x) => x.id === id);
+      const next = l.status === 'published' ? 'draft' : 'published';
+      await Api.update('lessons', id, { status: next });
+      l.status = next;
+      renderTable();
+      toast(next === 'published' ? 'Đã xuất bản bài giảng.' : 'Đã chuyển bài giảng về nháp.', next === 'published' ? 'ok' : 'warn');
+    }
+
+    function removeLesson(id) {
+      const l = lessons.find((x) => x.id === id);
+      Confirm.ask(`Xóa bài giảng "${l.title}"? Thao tác này không thể hoàn tác.`, async () => {
+        await Api.remove('lessons', id);
+        lessons = lessons.filter((x) => x.id !== id);
+        if (editingId === id) resetForm();
+        renderTable();
+        toast('Đã xóa bài giảng.', 'warn');
+      }, { title: 'Xóa bài giảng', okText: 'Xóa', danger: true });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      ['title', 'summary', 'chapter', 'status', 'hasGraph', 'graphFn'].forEach((id) =>
+        document.getElementById(id).addEventListener('input', syncPreview));
+      document.getElementById('saveBtn').addEventListener('click', save);
+      document.getElementById('cancelBtn').addEventListener('click', resetForm);
+      document.getElementById('newBtn').addEventListener('click', resetForm);
+      document.getElementById('filterStatus').addEventListener('change', renderTable);
+    });
+  </script>
+</body>
+</html>

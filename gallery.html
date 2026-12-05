@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gallery đồ thị · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/graph.js"></script>
+</head>
+<body data-page="gallery">
+  <div id="topbar"></div>
+
+  <main class="page">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Học liệu mẫu · Công khai</p>
+          <h1>Gallery đồ thị</h1>
+          <p>Bộ sưu tập đồ thị minh hoạ. Bấm vào một thẻ để mở đồ thị tương tác: kéo tiếp điểm, bật miền tích phân và tổng Riemann.</p>
+        </div>
+        <div class="row" id="topicFilter">
+          <button class="chip active" data-topic="all" type="button">Tất cả</button>
+          <button class="chip" data-topic="Đa thức" type="button">Đa thức</button>
+          <button class="chip" data-topic="Lượng giác" type="button">Lượng giác</button>
+          <button class="chip" data-topic="Hàm mũ" type="button">Hàm mũ</button>
+        </div>
+      </div>
+
+      <div class="grid grid-auto" id="galleryList">
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+        <div class="skeleton card-sk"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal đồ thị tương tác -->
+  <div class="modal-backdrop" id="graphModal" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
+    <div class="modal wide">
+      <div class="modal-head">
+        <div>
+          <h3 id="graphModalTitle">Đồ thị tương tác</h3>
+          <p class="small muted" id="graphModalSub" style="margin:0"></p>
+        </div>
+        <button class="icon-btn" type="button" data-close="graphModal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="split">
+          <div>
+            <div class="graph-wrap" style="aspect-ratio:16/10">
+              <canvas id="galleryCanvas"></canvas>
+              <div class="graph-tooltip">x = 0, f(x) = 0</div>
+            </div>
+            <div class="graph-legend mt-2">
+              <span class="legend-item"><span class="legend-swatch"></span> y = f(x)</span>
+              <span class="legend-item"><span class="legend-swatch gold"></span> Tiếp tuyến</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:rgba(14,116,144,.5)"></span> Tổng Riemann</span>
+            </div>
+            <div class="formula-readout mt-2" id="graphReadout"></div>
+          </div>
+
+          <div>
+            <div class="control-row">
+              <div class="ctl-head"><span>Tiếp điểm x₀</span><output id="outX0">1</output></div>
+              <input type="range" id="ctlX0" min="-6" max="6" step="0.1" value="1">
+            </div>
+            <label class="check" style="margin-bottom:.7rem">
+              <input type="checkbox" id="ctlTangent" checked> Hiện tiếp tuyến
+            </label>
+            <label class="check" style="margin-bottom:.7rem">
+              <input type="checkbox" id="ctlArea"> Tô miền tích phân
+            </label>
+            <label class="check" style="margin-bottom:.7rem">
+              <input type="checkbox" id="ctlRiemann"> Tổng Riemann
+            </label>
+            <div class="control-row">
+              <div class="ctl-head"><span>Số hình chữ nhật n</span><output id="outN">8</output></div>
+              <input type="range" id="ctlN" min="1" max="60" step="1" value="8">
+            </div>
+            <div class="control-row">
+              <div class="ctl-head"><span>Khoảng [a, b]</span><output id="outAB">-1.5 → 1.5</output></div>
+              <input type="range" id="ctlA" min="-6" max="0" step="0.1" value="-1.5">
+            </div>
+            <p class="hint">Tăng n để thấy tổng Riemann tiến sát giá trị tích phân chính xác.</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="graphModal">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script>
+    let items = [];
+    let topic = 'all';
+    let graph = null;
+    let current = null;
+
+    App.ready(async () => {
+      const box = document.getElementById('galleryList');
+      try {
+        items = await Api.list('gallery');
+        render();
+      } catch (err) {
+        box.innerHTML = UI.error(err.message, 'retryGallery');
+        document.getElementById('retryGallery')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function render() {
+      const box = document.getElementById('galleryList');
+      const list = items.filter((i) => topic === 'all' || i.topic === topic);
+      if (!list.length) {
+        box.innerHTML = UI.empty('Chưa có đồ thị nào', 'Bộ lọc hiện tại không có kết quả.');
+        return;
+      }
+      box.innerHTML = list.map((g) => `
+        <article class="card card-hover" style="overflow:hidden">
+          <div style="position:relative;height:170px;border-bottom:1px solid var(--line);background:var(--surface-2)">
+            <canvas style="width:100%;height:100%" data-thumb="${g.fn}"></canvas>
+          </div>
+          <div class="card-body">
+            <div class="row-between">
+              <h3 style="margin:0">${esc(g.title)}</h3>
+              <span class="badge badge-muted">${esc(g.topic)}</span>
+            </div>
+            <p class="small muted" style="margin:.25rem 0 .8rem">${esc(g.desc)}</p>
+            <button class="btn btn-sm btn-primary" type="button" data-open="${g.id}">Mở tương tác ${icon('arrow')}</button>
+          </div>
+        </article>`).join('');
+
+      box.querySelectorAll('[data-thumb]').forEach((c) => Graph.thumb(c, c.dataset.thumb));
+      box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openGraph(Number(b.dataset.open))));
+    }
+
+    function openGraph(id) {
+      current = items.find((x) => x.id === id);
+      document.getElementById('graphModalTitle').textContent = current.title;
+      document.getElementById('graphModalSub').textContent = current.desc;
+      Modal.open('graphModal');
+
+      const fn = FUNCS[current.fn];
+      const x0 = document.getElementById('ctlX0');
+      const a = document.getElementById('ctlA');
+      x0.min = fn.xmin; x0.max = fn.xmax; x0.value = 1;
+      a.min = fn.xmin; a.max = 0; a.value = Math.max(fn.xmin, -1.5);
+      document.getElementById('ctlTangent').checked = true;
+      document.getElementById('ctlArea').checked = false;
+      document.getElementById('ctlRiemann').checked = false;
+      if (graph) graph.destroy();
+
+      // Chờ modal hiển thị xong để canvas có kích thước thật
+      requestAnimationFrame(() => {
+        graph = new Graph(document.getElementById('galleryCanvas'), {
+          fn: current.fn,
+          x0: Number(x0.value),
+          a: Number(a.value),
+          b: Math.min(fn.xmax, Math.abs(Number(a.value)) || 1.5),
+          n: Number(document.getElementById('ctlN').value),
+          onStats: updateReadout
+        });
+        syncGraph();
+      });
+    }
+
+    function syncGraph() {
+      if (!graph) return;
+      const x0 = Number(document.getElementById('ctlX0').value);
+      const a = Number(document.getElementById('ctlA').value);
+      const b = Math.min(FUNCS[current.fn].xmax, Math.abs(a) || 1.5);
+      const n = Number(document.getElementById('ctlN').value);
+      document.getElementById('outX0').textContent = x0.toFixed(1);
+      document.getElementById('outN').textContent = n;
+      document.getElementById('outAB').textContent = `${a.toFixed(1)} → ${b.toFixed(1)}`;
+      graph.set({
+        x0, a, b, n,
+        showTangent: document.getElementById('ctlTangent').checked,
+        showArea: document.getElementById('ctlArea').checked,
+        showRiemann: document.getElementById('ctlRiemann').checked
+      });
+    }
+
+    function updateReadout(s) {
+      const lines = [
+        `<span><strong>x₀</strong> = ${s.x0.toFixed(2)}</span>`,
+        `<span><strong>f(x₀)</strong> = ${s.y0.toFixed(2)}</span>`,
+        `<span><strong>f′(x₀)</strong> = ${s.slope === null ? '—' : s.slope.toFixed(2)}</span>`
+      ];
+      if (s.riemann !== null) lines.push(`<span><strong>Σ Riemann</strong> = ${s.riemann.toFixed(3)}</span>`);
+      if (s.exact) lines.push(`<span><strong>∫ chính xác</strong> ≈ ${(Math.abs(s.exact) < 1e-9 ? 0 : s.exact).toFixed(3)}</span>`);
+      document.getElementById('graphReadout').innerHTML = lines.join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      ['ctlX0', 'ctlA', 'ctlN'].forEach((id) => document.getElementById(id).addEventListener('input', syncGraph));
+      ['ctlTangent', 'ctlArea', 'ctlRiemann'].forEach((id) => document.getElementById(id).addEventListener('change', syncGraph));
+      document.getElementById('topicFilter').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        topic = btn.dataset.topic;
+        document.querySelectorAll('#topicFilter .chip').forEach((c) => c.classList.toggle('active', c === btn));
+        render();
+      });
+    });
+  </script>
+</body>
+</html>

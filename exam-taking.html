@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Làm bài kiểm tra · CalculusLab</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</head>
+<body data-page="exam-taking">
+  <div id="topbar"></div>
+  <div class="shell">
+    <aside id="sidebar"></aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Kiểm tra kiến thức</p>
+          <h1 id="examTitle">Đang tải đề...</h1>
+          <p id="examSub">Vui lòng chờ trong giây lát.</p>
+        </div>
+        <div class="row">
+          <span class="exam-timer" id="timer"><span id="timerIcon"></span> <span id="timerText">--:--</span></span>
+          <button class="btn btn-primary" type="button" id="submitTop" disabled>Nộp bài</button>
+        </div>
+      </div>
+
+      <div id="examLoading" class="stack" style="max-width:1000px">
+        <div class="skeleton card-sk"></div>
+      </div>
+
+      <div id="examArea" class="hidden" style="max-width:1000px">
+        <div class="split" style="grid-template-columns:minmax(0,1fr) 280px">
+          <div class="card" id="questionCard"></div>
+          <div class="stack" style="position:sticky;top:84px">
+            <div class="card card-pad">
+              <h3 style="margin-top:0">Danh sách câu</h3>
+              <div class="qnav mt-2" id="qnav"></div>
+              <div class="small muted mt-2" style="display:grid;gap:.3rem">
+                <span><span class="badge badge-ok" style="min-width:74px">Đã trả lời</span></span>
+                <span><span class="badge badge-muted" style="min-width:74px">Chưa trả lời</span></span>
+              </div>
+            </div>
+            <div class="card card-pad">
+              <div class="row-between"><span class="small muted">Đã trả lời</span><strong id="answeredCount">0/0</strong></div>
+              <div class="progress mt-1"><span id="answeredBar" style="width:0%"></span></div>
+              <button class="btn btn-primary btn-block mt-2" type="button" id="submitSide">Nộp bài</button>
+              <button class="btn btn-ghost btn-block mt-1 btn-sm" type="button" id="quitBtn">Thoát bài thi</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="resultArea" class="hidden" style="max-width:900px"></div>
+    </main>
+  </div>
+
+  <!-- Modal xác nhận nộp -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h3>Nộp bài kiểm tra?</h3>
+        <button class="icon-btn" type="button" data-close="confirmModal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="confirmBody"></div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close="confirmModal">Làm tiếp</button>
+        <button class="btn btn-primary" type="button" id="confirmSubmit">Nộp bài</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let exam = null;
+    let questions = [];
+    let answers = [];
+    let current = 0;
+    let remain = 0;
+    let tick = null;
+    let submitted = false;
+
+    document.getElementById('timerIcon').innerHTML = icon('clock');
+
+    App.ready(async () => {
+      try {
+        const [exams, qs] = await Promise.all([Api.list('exams'), Api.list('questions')]);
+        exam = exams.find((e) => e.id === 1) || exams[0];
+        questions = exam.questionIds.map((id) => qs.find((q) => q.id === id)).filter(Boolean);
+        answers = new Array(questions.length).fill(null);
+        remain = exam.duration * 60;
+
+        document.getElementById('examLoading').classList.add('hidden');
+        document.getElementById('examArea').classList.remove('hidden');
+        document.getElementById('examTitle').textContent = exam.title;
+        document.getElementById('examSub').textContent =
+          `${questions.length} câu · ${exam.duration} phút · Sinh viên: ${Auth.user().name}`;
+        document.getElementById('submitTop').disabled = false;
+
+        startTimer();
+        render();
+      } catch (err) {
+        document.getElementById('examLoading').innerHTML = UI.error(err.message, 'retryExam');
+        document.getElementById('retryExam')?.addEventListener('click', () => location.reload());
+      }
+    });
+
+    function startTimer() {
+      const paint = () => {
+        const m = String(Math.floor(remain / 60)).padStart(2, '0');
+        const s = String(remain % 60).padStart(2, '0');
+        document.getElementById('timerText').textContent = `${m}:${s}`;
+        document.getElementById('timer').classList.toggle('low', remain <= 60);
+      };
+      paint();
+      tick = setInterval(() => {
+        remain--;
+        paint();
+        if (remain <= 0) { clearInterval(tick); toast('Hết giờ! Bài được nộp tự động.', 'warn'); doSubmit(); }
+      }, 1000);
+    }
+
+    function render() {
+      const q = questions[current];
+      const card = document.getElementById('questionCard');
+      card.innerHTML = `
+        <div class="card-head">
+          <h3 style="margin:0">Câu ${current + 1} / ${questions.length}</h3>
+          <div class="qmeta">
+            ${statusBadge('difficulty', q.difficulty)}
+            <span class="badge badge-muted">${esc(q.topic)}</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <p style="font-size:1rem;color:var(--ink);margin-bottom:1rem"><strong>Câu ${current + 1}.</strong> ${esc(q.content)}</p>
+          <div class="option-list">
+            ${q.options.map((op, i) => `
+              <button class="option ${answers[current] === i ? 'selected' : ''}" type="button" data-opt="${i}">
+                <span class="opt-key">${'ABCD'[i]}</span><span>${esc(op)}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <div class="card-foot row-between">
+          <button class="btn btn-sm" type="button" id="prevQ" ${current === 0 ? 'disabled' : ''}>← Câu trước</button>
+          <button class="btn btn-sm btn-primary" type="button" id="nextQ" ${current === questions.length - 1 ? 'disabled' : ''}>Câu sau →</button>
+        </div>`;
+
+      card.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', () => {
+        answers[current] = Number(b.dataset.opt);
+        render();
+      }));
+      document.getElementById('prevQ')?.addEventListener('click', () => { if (current > 0) { current--; render(); } });
+      document.getElementById('nextQ')?.addEventListener('click', () => { if (current < questions.length - 1) { current++; render(); } });
+
+      // Navigator
+      const answered = answers.filter((a) => a !== null).length;
+      document.getElementById('qnav').innerHTML = questions.map((_, i) =>
+        `<button type="button" data-jump="${i}" class="${answers[i] !== null ? 'answered' : ''} ${i === current ? 'current' : ''}">${i + 1}</button>`
+      ).join('');
+      document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
+        current = Number(b.dataset.jump); render();
+      }));
+      document.getElementById('answeredCount').textContent = `${answered}/${questions.length}`;
+      document.getElementById('answeredBar').style.width = `${(answered / questions.length) * 100}%`;
+    }
+
+    function openConfirm() {
+      const answered = answers.filter((a) => a !== null).length;
+      const left = questions.length - answered;
+      document.getElementById('confirmBody').innerHTML = `
+        <p>Bạn đã trả lời <strong>${answered}/${questions.length}</strong> câu.</p>
+        ${left ? `<div class="alert alert-warn">${icon('alert')}<div>Còn <strong>${left}</strong> câu chưa trả lời. Câu bỏ trống sẽ tính là sai.</div></div>` : '<div class="alert alert-ok">' + icon('check') + '<div>Bạn đã trả lời tất cả các câu. Sẵn sàng nộp!</div></div>'}
+        <p class="small muted" style="margin-bottom:0">Sau khi nộp, bạn sẽ thấy kết quả và đáp án đúng ngay.</p>`;
+      Modal.open('confirmModal');
+    }
+
+    async function doSubmit() {
+      if (submitted) return;
+      submitted = true;
+      clearInterval(tick);
+      Modal.closeAll();
+
+      const correct = questions.reduce((s, q, i) => s + (answers[i] === q.answer ? 1 : 0), 0);
+      const score = Math.round((correct / questions.length) * 100) / 10;
+
+      // Ghi lại bài nộp để trang Chấm bài / Bảng điểm cập nhật
+      try {
+        await Api.add('submissions', {
+          studentId: Auth.user().id,
+          studentName: Auth.user().name,
+          assignmentId: 1,
+          assignmentTitle: exam.title,
+          submittedAt: nowText(),
+          score: Math.round(score * 10) / 10,
+          status: 'graded',
+          answer: `Trắc nghiệm ${questions.length} câu, đúng ${correct} câu.`,
+          comment: 'Chấm tự động bởi hệ thống.'
+        });
+      } catch (e) { /* bài thi vẫn hiện kết quả dù lưu lỗi */ }
+
+      document.getElementById('examArea').classList.add('hidden');
+      document.getElementById('submitTop').disabled = true;
+      document.getElementById('examSub').textContent = 'Đã hoàn thành bài kiểm tra.';
+      const box = document.getElementById('resultArea');
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="card card-pad" style="text-align:center">
+          <p class="eyebrow">Kết quả</p>
+          <div style="font-size:3rem;font-weight:800;letter-spacing:-.03em;color:${score >= 5 ? 'var(--brand)' : 'var(--danger)'}">${score.toFixed(1)}<span style="font-size:1.2rem;color:var(--muted)">/10</span></div>
+          <p class="muted">Đúng ${correct}/${questions.length} câu · Nộp lúc ${new Date().toLocaleTimeString('vi-VN')}</p>
+          <div class="progress mt-1" style="max-width:420px;margin:0 auto"><span style="width:${score * 10}%"></span></div>
+          <div class="row mt-3" style="justify-content:center">
+            <a class="btn btn-primary" href="my-progress.html">Xem bảng điểm</a>
+            <button class="btn" type="button" onclick="location.reload()">Làm lại</button>
+          </div>
+        </div>
+        <div class="card mt-2">
+          <div class="card-head"><h3>Xem lại từng câu</h3></div>
+          <div class="list">
+            ${questions.map((q, i) => {
+              const ok = answers[i] === q.answer;
+              return `<div class="list-item">
+                <span class="li-ic" style="color:${ok ? 'var(--ok)' : 'var(--danger)'}">${icon(ok ? 'check' : 'x')}</span>
+                <div style="flex:1">
+                  <h4>Câu ${i + 1}: ${esc(q.content)}</h4>
+                  <p>Bạn chọn: <strong>${answers[i] === null ? '(bỏ trống)' : 'ABCD'[answers[i]] + '. ' + esc(q.options[answers[i]])}</strong>
+                     · Đáp án: <strong>${'ABCD'[q.answer]}. ${esc(q.options[q.answer])}</strong></p>
+                  <p class="small">${esc(q.explanation)}</p>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      toast(`Đã nộp bài. Kết quả: ${score.toFixed(1)}/10`);
+      box.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('submitTop').addEventListener('click', openConfirm);
+      document.getElementById('submitSide').addEventListener('click', openConfirm);
+      document.getElementById('confirmSubmit').addEventListener('click', doSubmit);
+      document.getElementById('quitBtn').addEventListener('click', () => {
+        if (confirm('Thoát bài thi? Tiến độ đã chọn sẽ không được lưu.')) location.href = 'my-progress.html';
+      });
+    });
+  </script>
+</body>
+</html>
